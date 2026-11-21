@@ -391,6 +391,16 @@ dialog::backdrop{background:rgba(15,30,45,.5)}
 .pj-task:first-of-type{border-top:0}
 .pj-task.done{color:var(--muted)}
 .pj-task small{color:var(--muted);font-size:12px}
+/* 프로젝트 고치기(2026-11-21 요청): 단계는 누르는 줄, 입금·기록은 한 줄 입력 + 단추 */
+button.pj-task{width:100%;min-height:44px;align-items:center;border:0;border-top:1px solid var(--border);background:transparent;text-align:left;color:var(--text)}
+button.pj-task:first-of-type{border-top:0}
+button.pj-task:disabled{opacity:.6}
+.pj-add{display:flex;gap:8px;align-items:flex-end;margin:8px 0 10px}
+.pj-add .input,.pj-add .textarea{flex:1;min-width:0;height:44px;font-size:16px}
+.pj-add .textarea{min-height:44px;height:auto}
+.pj-add .mp-btn{white-space:nowrap}
+.pj-wait{font-size:12px;font-weight:700;color:var(--accent);white-space:nowrap}
+.pj-edit{width:100%;margin:0 0 12px}
 .pj-log{list-style:none;margin:0;padding:0}
 .pj-log li{padding:10px 0;border-top:1px solid var(--border);font-size:14px;word-break:break-word;white-space:pre-wrap}
 .pj-log li:first-child{border-top:0}
@@ -574,7 +584,7 @@ body[data-cur="calc"] .wrap{padding-bottom:0}
     <div class="menu-me"><span id="meAv"></span><div><b id="meName"></b><small id="meTitle"></small></div></div>
     <h2 class="menu-h">업무</h2>
     <ul class="menu">
-      <li><button type="button" class="menu-row" data-view="proj"><span class="ic teal"><svg class="i"><use href="#i-brief"/></svg></span><span class="t"><b>프로젝트</b><small>건별 수임 용역 · 보기 전용</small></span><svg class="i"><use href="#i-chev"/></svg></button></li>
+      <li><button type="button" class="menu-row" data-view="proj"><span class="ic teal"><svg class="i"><use href="#i-brief"/></svg></span><span class="t"><b>프로젝트</b><small>건별 수임 용역</small></span><svg class="i"><use href="#i-chev"/></svg></button></li>
       <li><button type="button" class="menu-row" data-view="memo"><span class="ic orange"><svg class="i"><use href="#i-note"/></svg></span><span class="t"><b>메모</b><small>팀 메모판 · 개인 메모판</small></span><svg class="i"><use href="#i-chev"/></svg></button></li>
     </ul>
     <h2 class="menu-h">근무</h2>
@@ -661,6 +671,7 @@ body[data-cur="calc"] .wrap{padding-bottom:0}
       <input id="pjQ" type="search" placeholder="프로젝트·의뢰인 검색" aria-label="프로젝트 검색" autocomplete="off" enterkeyhint="search">
     </div>
     <div class="cl-chips" id="pjChips" role="group" aria-label="프로젝트 거르기"></div>
+    <p class="ce-err" id="pjFail" hidden></p>
     <p class="cl-count" id="pjCount"></p>
     <ul class="cl-list" id="pjList"><li class="skel"></li><li class="skel"></li><li class="skel"></li></ul>
     <p class="space-desc" id="pjNote" style="margin:10px 4px 0"></p>
@@ -2706,7 +2717,49 @@ $('#clientDlg').addEventListener('close', () => { CL.cur = null; CL.edit = null;
 
 // ───── 프로젝트(2026-11-21 대표님 요청) — PC 대시보드 '프로젝트'(건별 수임 용역)를 보기만. PC 가 팀 서버에 보낸 사본(prjList)이라 등록·수정은 PC 에서.
 //       상태·청구 합계·입금·마감 계산은 PC 화면(41_프로젝트.jsx 의 prjTotal·prjPaid·prjSoon·prjUnpaid·prjNoInv)과 같게 ─────
-const PJ = { list: null, at: 0, got: 0, q: '', f: 'active' };
+const PJ = { list: null, at: 0, got: 0, q: '', f: 'active', pend: [], fails: [], cur: null, edit: false, tm: 0 };
+/* 휴대폰에서 고치기(2026-11-21 요청 — '모바일에서도 프로젝트 수정 가능하게'): 바뀐 것만 팀 서버 prjEdit 로 보냄 → 성수서버가 1분 안에 시트(PC 대시보드와 같은 자료)에 반영 → 목록이 다시 올라옴.
+   그 사이에는 보낸 내용을 이 화면에만 얹어 보여 줌(PJ.pend, '반영 대기'). 얹는 규칙은 성수서버(prj_mirror.py build)와 같게: 칸 f · 단계 완료 done · 입금 한 줄 pay · 진행 기록 log.
+   새 프로젝트 등록·삭제, 단계 추가·삭제, 참여자·입금 내역 고치기는 PC 에서 */
+const PJ_TYPES = ['법인세 세무조정', '상속세', '증여세', '비상장주식 평가', '양도소득세', '세무조사 대응', '경정청구·불복', '세무 자문', '기타']; /* PC 41_프로젝트.jsx PRJ_TYPES 와 같게 */
+const PJ_INV = ['세금계산서', '계산서', '현금영수증', '카드 결제'];
+function pjApply(p, r, t){
+  const n = Object.assign({}, p, r.f || {});
+  if (r.done) n.tasks = (p.tasks || []).map(x => (x.id in r.done ? Object.assign({}, x, { done: !!r.done[x.id], by: r.done[x.id] ? S.me : '' }) : x));
+  if (r.pay) { const pays = (Array.isArray(p.pays) && p.pays.length ? p.pays : pjNum(p.paidAmt) ? [{ amt: p.paidAmt, at: p.paidAt }] : []).concat([r.pay]);
+    n.pays = pays; n.paidAmt = String(pays.reduce((s, x) => s + pjNum(x.amt), 0)); n.paidAt = r.pay.at || p.paidAt || ''; }
+  if (r.log) n.logs = [{ who: S.me, t: t, kind: 'note', text: r.log }].concat(p.logs || []);
+  if (n.status === 'closed' && !n.doneAt) n.doneAt = todayStr();
+  n._wait = true;
+  return n;
+}
+const pjAll = () => (PJ.list || []).map(p => PJ.pend.filter(x => x.id === String(p.id)).reduce((a, x) => pjApply(a, x.r, x.t), p));
+/* 받은 목록에 내 수정이 들어왔으면 얹은 것을 내림: 성수서버가 남긴 요청 번호(mRid) · 기록만 보낸 것은 같은 글의 기록 · 얹어도 달라질 것이 없음 · 10분이 지남(반영 못 한 것 — 실제 내용을 보여 줌) */
+function pjSettle(){
+  PJ.pend = PJ.pend.filter(x => {
+    const p = (PJ.list || []).filter(y => String(y.id) === x.id)[0], r = x.r;
+    if (!p || Date.now() - x.t > 600000) return false;
+    if (x.rid && String(p.mRid || '') >= x.rid) return false;
+    if (r.pay) return pjNum(p.paidAmt) < x.paid0 + pjNum(r.pay.amt); /* 받은 금액이 보낼 때보다 그만큼 늘었으면 들어온 것 — 또 얹으면 입금이 두 번 보임 */
+    if (r.log && !(p.logs || []).some(l => l.kind === 'note' && l.who === S.me && l.text === r.log && l.t > x.t - 300000)) return true;
+    return Object.keys(r.f || {}).some(k => (k === 'vat' ? (p.vat !== false) !== r.f[k] : String(p[k] == null ? '' : p[k]) !== String(r.f[k])))
+      || Object.keys(r.done || {}).some(k => (p.tasks || []).some(tk => tk.id === k && !!tk.done !== !!r.done[k]));
+  });
+}
+const pjWatch = () => { clearTimeout(PJ.tm); if (PJ.pend.length) PJ.tm = setTimeout(() => loadProjects(true, true), 40000); }; /* 반영 대기가 있는 동안 40초마다 다시 받음 */
+async function pjSend(r, btn, okMsg){
+  const t = Date.now();
+  if (btn) btn.disabled = true;
+  try {
+    const res = await callOnce('prjEdit', r);
+    const paid0 = pjNum(((PJ.list || []).filter(y => String(y.id) === String(r.id))[0] || {}).paidAmt) + PJ.pend.filter(x => x.id === String(r.id) && x.r.pay).reduce((s, x) => s + pjNum(x.r.pay.amt), 0); /* 보낼 때 받은 금액(먼저 보낸 입금 포함) */
+    if (res && res.rid) PJ.pend.push({ id: String(r.id), r: r, t: t, rid: res.rid, paid0: paid0 }); /* 번호를 못 받은 재전송(dup)은 얹지 않음 — 반영된 뒤 두 번 얹혀 보이지 않게 */
+    toast(okMsg || '보냈습니다 — 1~2분 뒤 PC 대시보드에 반영됩니다');
+    renderProjects(); pjWatch();
+    return true;
+  } catch (e) { const m = errText((e && e.message) || '') || '보내지 못했습니다. 다시 눌러 주세요.'; const box = $('#pjErr'); if (box) { box.textContent = m; box.hidden = false; $('#pjBody').scrollTop = 0; } else fail(e); return false; }
+  finally { if (btn) btn.disabled = false; }
+}
 const PJ_ST = { lead: ['상담·견적', '#8A99A6'], open: ['수임', '#2F5D8C'], docs: ['자료 수집', '#9C6A2E'], work: ['검토·작성', '#1E6E8E'], filed: ['신고·제출', '#7A4E86'], closed: ['종결', '#2E7D5B'], hold: ['보류', '#9AA5AD'] };
 const PJ_LOG = { note: '기록', create: '등록', status: '상태', task: '단계', people: '담당', money: '청구', edit: '수정' };
 const pjNum = v => parseInt(String(v || '').replace(/[^\d]/g, ''), 10) || 0;
@@ -2726,11 +2779,16 @@ const pjStHtml = p => { const st = PJ_ST[p.status] || PJ_ST.open; return '<span 
 async function loadProjects(force, quiet){ /* quiet = 홈의 건수 칸을 채우려고 뒤에서 받을 때 — 실패해도 오류 안내를 안 띄움 */
   if (PJ.list) renderProjects();
   if (PJ.list && !force) return;
-  try { const r = await call('prjList'); PJ.list = (r && r.list) || []; PJ.at = (r && r.at) || 0; PJ.skip = (r && r.skipped) || 0; PJ.got = Date.now(); renderProjects(); }
+  try { const r = await call('prjList'); PJ.list = (r && r.list) || []; PJ.at = (r && r.at) || 0; PJ.skip = (r && r.skipped) || 0; PJ.fails = (r && r.fails) || []; PJ.got = Date.now(); pjSettle(); renderProjects(); pjWatch();
+    /* 상세를 보고 있으면 새 내용으로(쓰던 글이 있으면 그대로 둠) */
+    if (PJ.cur && !PJ.edit && $('#projDlg').open && !$$('#pjBody input:not([type=date]), #pjBody textarea').some(el => el.value)) openProject(PJ.cur, true); }
   catch (e) { if (!PJ.list) $('#pjList').innerHTML = '<li class="empty">프로젝트를 불러오지 못했습니다. 새로고침을 눌러 주세요.</li>'; if (!quiet) fail(e); }
 }
 function renderProjects(){
-  const list = PJ.list || [], q = PJ.q.trim().toLowerCase();
+  const list = pjAll(), q = PJ.q.trim().toLowerCase();
+  const bad = PJ.fails.filter(x => Date.now() - (x.at || 0) < 86400000); /* 성수서버가 반영하지 못한 내 수정(하루 동안 보임) */
+  $('#pjFail').hidden = !bad.length;
+  $('#pjFail').textContent = bad.length ? '반영하지 못한 수정 ' + bad.length + '건 — ' + bad.map(x => ((list.filter(p => String(p.id) === x.id)[0] || {}).title || '프로젝트') + ': ' + x.why + ' (' + pjWhen(x.at) + ')').join(' / ') : '';
   const act = list.filter(PJ_F[0][2]).length, soon = list.filter(PJ_F[2][2]).length; /* 홈 프로젝트 칸 */
   $('#hPj').textContent = soon ? '임박 ' + soon + '건' : '진행 ' + act + '건'; $('#hPj').classList.toggle('hot', soon > 0); /* 좁은 칸: 7일 안 마감·지남이 있으면 그 건수(빨강), 없으면 진행 건수 */
   $('#pjChips').innerHTML = PJ_F.map(f => '<button class="chip" data-f="' + f[0] + '" aria-pressed="' + (PJ.f === f[0]) + '">' + f[1] + ' <span class="n">' + list.filter(f[2]).length + '</span></button>').join('');
@@ -2743,26 +2801,88 @@ function renderProjects(){
     const sub = [p.client, p.ptype, p.lead ? nmT(p.lead) : ''].filter(Boolean).join(' · '), dd = pjDdayTxt(p), money = pjMoney(p);
     const due = p.due ? '마감 ' + pjDate(p.due) + (dd ? ' · ' + dd : '') : '', soon = dd && pjDday(p.due) <= 7;
     return '<li><button type="button" class="cl-row pj-row" data-p="' + esc(p.id) + '"><span class="cl-t"><b>' + esc(p.title || '(제목 없음)') + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '')
-      + (due || money ? '<small>' + (due ? '<span' + (soon ? ' class="pj-warn"' : '') + '>' + esc(due) + '</span>' : '') + (due && money ? ' · ' : '') + esc(money) + '</small>' : '') + '</span>' + pjStHtml(p) + '</button></li>';
+      + (due || money ? '<small>' + (due ? '<span' + (soon ? ' class="pj-warn"' : '') + '>' + esc(due) + '</span>' : '') + (due && money ? ' · ' : '') + esc(money) + '</small>' : '') + (p._wait ? '<small class="pj-wait">반영 대기</small>' : '') + '</span>' + pjStHtml(p) + '</button></li>';
   }).join('') : '<li class="empty">' + (list.length ? '해당하는 프로젝트가 없습니다.' : 'PC 대시보드 프로젝트 메뉴에서 등록하면 여기에 보입니다.') + '</li>';
-  $('#pjNote').textContent = '보기 전용입니다. 등록·수정은 PC 대시보드 프로젝트 메뉴에서 합니다.' + (PJ.at ? ' 마지막으로 받은 때 ' + pjWhen(PJ.at) + '.' : '') + (PJ.skip ? ' ' + PJ.skip + '건은 주민번호 모양의 숫자가 있거나 너무 커서 빠졌습니다(PC 에서 확인).' : '');
+  $('#pjNote').textContent = '휴대폰에서 고친 내용은 1~2분 뒤 PC 대시보드에 반영됩니다. 새 프로젝트 등록·삭제는 PC 대시보드 프로젝트 메뉴에서 합니다.' +(PJ.at ? ' 마지막으로 받은 때 ' + pjWhen(PJ.at) + '.' : '') + (PJ.skip ? ' ' + PJ.skip + '건은 주민번호 모양의 숫자가 있거나 너무 커서 빠졌습니다(PC 에서 확인).' : '');
 }
-function openProject(id){
-  const p = (PJ.list || []).filter(x => String(x.id) === String(id))[0]; if (!p) return;
+function pjForm(p){ /* 수정 틀: 바꾼 칸만 보냄(pjSave). 메모가 3000자면 목록에 잘려 온 것이라 여기서는 못 고침(덮어쓰면 뒷부분이 사라짐) */
+  const fld = (k, label, html) => '<div class="field"><label for="pe_' + k + '">' + label + '</label>' + html + '</div>';
+  const inp = (k, type, v, extra) => '<input id="pe_' + k + '" class="input" type="' + type + '" value="' + esc(v || '') + '"' + (extra || '') + '>';
+  const sel = (k, opts, v) => '<select id="pe_' + k + '" class="select">' + opts.map(o => '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(v) ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select>';
+  const withCur = (arr, v) => (v && arr.indexOf(v) < 0 ? [v] : []).concat(arr), long = String(p.note || '').length >= 3000;
+  return '<div class="cd-head"><h2 id="pjName">' + esc(p.title || '(제목 없음)') + ' 수정</h2><p>바꾼 칸만 보냅니다 — 1~2분 뒤 PC 대시보드에 반영</p></div><p class="ce-err" id="pjErr" hidden></p>'
+    + '<section class="cd-sec ce-sec"><h3>진행</h3>' + fld('status', '상태', sel('status', Object.keys(PJ_ST).map(k => [k, PJ_ST[k][0]]), p.status || 'open')) + fld('due', '마감기한', inp('due', 'date', p.due)) + fld('recv', '업무수임일', inp('recv', 'date', p.recv))
+      + fld('lead', '책임자', sel('lead', [['', '미지정']].concat(withCur(MEMBERS, p.lead).map(m => [m, nmT(m)])), p.lead || '')) + '</section>'
+    + '<section class="cd-sec ce-sec"><h3>기본</h3>' + fld('title', '프로젝트명', inp('title', 'text', p.title, ' maxlength="200"')) + fld('client', '의뢰인', inp('client', 'text', p.client, ' maxlength="100"'))
+      + fld('ptype', '용역 종류', sel('ptype', [['', '—']].concat(withCur(PJ_TYPES, p.ptype).map(x => [x, x])), p.ptype || '')) + '</section>'
+    + '<section class="cd-sec ce-sec"><h3>수수료·증빙</h3>' + fld('fee', '공급가액(원)', inp('fee', 'text', pjNum(p.fee) ? pjNum(p.fee).toLocaleString('ko-KR') : '', ' inputmode="numeric" maxlength="17"'))
+      + fld('vat', '부가세', sel('vat', [['1', '부가세 포함(10%)'], ['0', '부가세 없음']], p.vat === false ? '0' : '1')) + fld('invKind', '계산서·증빙 종류', sel('invKind', withCur(PJ_INV, p.invKind).map(x => [x, x]), p.invKind || PJ_INV[0]))
+      + fld('invAt', '발행일(비우면 미발행)', inp('invAt', 'date', p.invAt)) + '</section>'
+    + '<section class="cd-sec ce-sec"><h3>메모</h3>' + (long ? '<p class="ce-ro">메모가 길어 휴대폰에서는 고치지 않습니다(PC 에서).</p>' : '<textarea id="pe_note" class="textarea" rows="5" maxlength="3000" aria-label="메모">' + esc(p.note || '') + '</textarea>') + '</section>'
+    + '<div class="ce-foot"><button type="button" class="mp-btn ghost" data-pj-cancel>취소</button><button type="button" class="mp-btn" data-pj-save>저장</button></div>';
+}
+async function pjSave(btn){
+  const p = pjAll().filter(x => String(x.id) === String(PJ.cur))[0]; if (!p) return;
+  const f = {}, rt = s => String(s || '').replace(/\s+$/, '');
+  const orig = { status: p.status || 'open', due: p.due || '', recv: p.recv || '', lead: p.lead || '', title: p.title || '', client: p.client || '', ptype: p.ptype || '', fee: String(pjNum(p.fee) || ''), invKind: p.invKind || PJ_INV[0], invAt: p.invAt || '', note: rt(p.note) };
+  Object.keys(orig).forEach(k => { const el = $('#pe_' + k); if (!el) return; const x = k === 'fee' ? String(pjNum(el.value) || '') : k === 'note' ? rt(el.value) : el.value.trim(); if (x !== orig[k]) f[k] = x; });
+  const vat = $('#pe_vat').value === '1'; if (vat !== (p.vat !== false)) f.vat = vat;
+  const err = m => { const b = $('#pjErr'); b.textContent = m; b.hidden = false; $('#pjBody').scrollTop = 0; };
+  if ('title' in f && !f.title) return err('프로젝트명을 넣어 주세요.');
+  if (!Object.keys(f).length) { PJ.edit = false; openProject(PJ.cur); return; } /* 바뀐 것이 없음 */
+  const old = btn.textContent; btn.textContent = '보내는 중…';
+  const ok = await pjSend({ id: String(p.id), f: f }, btn);
+  btn.textContent = old;
+  if (ok) { PJ.edit = false; openProject(PJ.cur); }
+}
+function openProject(id, keep){ /* keep = 보던 자리 그대로(다시 그릴 때) */
+  const p = pjAll().filter(x => String(x.id) === String(id))[0]; if (!p) return;
+  PJ.cur = String(id);
+  const top = keep ? $('#pjBody').scrollTop : 0;
+  if (PJ.edit) { $('#pjBody').innerHTML = pjForm(p); const d0 = $('#projDlg'); if (!d0.open) d0.showModal(); $('#pjBody').scrollTop = 0; return; }
   const kv = (k, v) => v ? '<div class="cd-kv"><dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd></div>' : '';
   const sec = (t, body) => body ? '<section class="cd-sec"><h3>' + esc(t) + '</h3>' + body + '</section>' : '';
   const team = (p.team || []).filter(n => n && n !== p.lead).map(nmT).join(', '), tot = pjTotal(p), dd = pjDdayTxt(p);
   const pays = Array.isArray(p.pays) && p.pays.length ? p.pays : (pjNum(p.paidAmt) ? [{ amt: p.paidAmt, at: p.paidAt }] : []);
   const tasks = p.tasks || [], logs = p.logs || [];
-  $('#pjBody').innerHTML = '<div class="cd-head"><h2 id="pjName">' + esc(p.title || '(제목 없음)') + '</h2><p>' + pjStHtml(p) + (p.client ? ' · ' + esc(p.client) : '') + '</p></div>'
+  $('#pjBody').innerHTML = '<div class="cd-head"><h2 id="pjName">' + esc(p.title || '(제목 없음)') + '</h2><p>' + pjStHtml(p) + (p.client ? ' · ' + esc(p.client) : '') + (p._wait ? ' · <span class="pj-wait">반영 대기</span>' : '') + '</p></div>'
+    + '<p class="ce-err" id="pjErr" hidden></p><button type="button" class="mp-btn ghost pj-edit" data-pj-edit>수정</button>'
     + sec('기본', '<dl style="margin:0">' + kv('용역 종류', p.ptype) + kv('책임자', p.lead ? nmT(p.lead) : '') + kv('참여자', team) + kv('업무수임일', p.recv) + kv('마감기한', p.due ? p.due + (dd ? ' (' + dd + ')' : '') : '') + kv('종결일', p.status === 'closed' ? p.doneAt : '') + '</dl>')
     + sec('수수료', tot ? '<dl style="margin:0">' + kv('공급가액', mpWon(pjNum(p.fee))) + kv('청구 합계', mpWon(tot) + (p.vat === false ? ' (부가세 없음)' : ' (부가세 포함)')) + kv('입금', { nofee: '', paid: '입금 완료', part: '일부 입금', unpaid: '미입금' }[pjPaid(p)]) + kv('받은 금액', pjNum(p.paidAmt) ? mpWon(pjNum(p.paidAmt)) : '') + kv('남은 금액', tot > pjNum(p.paidAmt) ? mpWon(tot - pjNum(p.paidAmt)) : '')
-      + pays.map(x => kv('· ' + (x.at || '날짜 없음'), mpWon(pjNum(x.amt)))).join('') + kv('계산서·증빙', p.invAt ? (p.invKind || '세금계산서') + ' ' + p.invAt : '미발행') + '</dl>' : '')
+      + pays.map(x => kv('· ' + (x.at || '날짜 없음'), mpWon(pjNum(x.amt)))).join('') + kv('계산서·증빙', p.invAt ? (p.invKind || '세금계산서') + ' ' + p.invAt : '미발행') + '</dl>'
+      + '<div class="pj-add"><input id="pjPayAmt" class="input" type="text" inputmode="numeric" maxlength="17" placeholder="입금액" aria-label="입금액"><input id="pjPayAt" class="input" type="date" value="' + todayStr() + '" aria-label="입금일"><button type="button" class="mp-btn ghost" data-pj-pay>입금 기록</button></div>' : '')
     + (p.note ? '<div class="cd-memo"><span>메모</span>' + esc(p.note) + '</div>' : '')
-    + sec('진행 단계 ' + tasks.filter(t => t.done).length + '/' + tasks.length, tasks.map(t => '<div class="pj-task' + (t.done ? ' done' : '') + '"><span aria-hidden="true">' + (t.done ? '✓' : '○') + '</span><span>' + esc(t.text) + (t.done && t.by ? ' <small>' + esc(nmT(t.by)) + '</small>' : '') + '</span></div>').join(''))
-    + sec('진행 기록', logs.length ? '<ul class="pj-log">' + logs.map(l => '<li><small>' + esc([PJ_LOG[l.kind] || '수정', nmT(l.who || ''), pjWhen(l.t)].filter(Boolean).join(' · ')) + '</small>' + esc(l.text) + '</li>').join('') + '</ul>' : '');
-  const d = $('#projDlg'); if (!d.open) d.showModal(); $('#pjBody').scrollTop = 0;
+    + sec('진행 단계 ' + tasks.filter(t => t.done).length + '/' + tasks.length, tasks.map(t => '<button type="button" class="pj-task' + (t.done ? ' done' : '') + '" data-pj-task="' + esc(t.id) + '" aria-pressed="' + !!t.done + '"><span aria-hidden="true">' + (t.done ? '✓' : '○') + '</span><span>' + esc(t.text) + (t.done && t.by ? ' <small>' + esc(nmT(t.by)) + '</small>' : '') + '</span></button>').join(''))
+    + sec('진행 기록', '<div class="pj-add"><textarea id="pjLogIn" class="textarea" rows="1" maxlength="400" placeholder="진행 기록 한 줄 (통화·방문 내용 등)" aria-label="진행 기록"></textarea><button type="button" class="mp-btn ghost" data-pj-log>기록 추가</button></div>'
+      + (logs.length ? '<ul class="pj-log">' + logs.map(l => '<li><small>' + esc([PJ_LOG[l.kind] || '수정', nmT(l.who || ''), pjWhen(l.t)].filter(Boolean).join(' · ')) + '</small>' + esc(l.text) + '</li>').join('') + '</ul>' : ''))
+    + '<p class="cd-foot">단계 추가·삭제, 참여자, 지난 입금 내역 고치기, 새 프로젝트 등록·삭제는 PC 대시보드에서 합니다.</p>';
+  const d = $('#projDlg'); if (!d.open) d.showModal(); $('#pjBody').scrollTop = top;
 }
+/* 상세 안 단추: 수정 틀 열기·저장·취소 / 단계 줄(완료 ↔ 완료 취소) / 입금 한 줄 / 진행 기록 한 줄 — 모두 pjSend 로 바뀐 것만 */
+const pjRedraw = (id, sent) => { /* 상세를 다시 그리되 쓰던 글(기록·입금액)은 그대로 — sent = 방금 보낸 칸은 비움 */
+  const v = { pjLogIn: ($('#pjLogIn') || {}).value || '', pjPayAmt: ($('#pjPayAmt') || {}).value || '' };
+  if (sent) v[sent] = '';
+  openProject(id, true);
+  Object.keys(v).forEach(k => { const el = $('#' + k); if (el && v[k]) el.value = v[k]; });
+};
+$('#pjBody').addEventListener('click', async e => {
+  const on = s => e.target.closest(s), id = PJ.cur; if (!id) return;
+  if (on('[data-pj-edit]')) { PJ.edit = true; openProject(id); return; }
+  if (on('[data-pj-cancel]')) { PJ.edit = false; openProject(id); return; }
+  if (on('[data-pj-save]')) { pjSave(on('[data-pj-save]')); return; }
+  const p = pjAll().filter(x => String(x.id) === id)[0]; if (!p) return;
+  const tb = on('[data-pj-task]');
+  if (tb) { const t = (p.tasks || []).filter(x => String(x.id) === tb.dataset.pjTask)[0]; if (!t) return; const done = {}; done[t.id] = !t.done;
+    if (await pjSend({ id: id, done: done }, tb, t.done ? '완료 취소를 보냈습니다' : '완료를 보냈습니다') && PJ.cur === id) pjRedraw(id); return; }
+  const lb = on('[data-pj-log]');
+  if (lb) { const s = $('#pjLogIn').value.trim(); if (!s) { $('#pjLogIn').focus(); return; }
+    if (await pjSend({ id: id, log: s }, lb, '기록을 보냈습니다') && PJ.cur === id) pjRedraw(id, 'pjLogIn'); return; }
+  const pb = on('[data-pj-pay]');
+  if (pb) { const amt = pjNum($('#pjPayAmt').value), at = $('#pjPayAt').value; if (!amt) { $('#pjPayAmt').focus(); return; }
+    if (!confirm('입금 ' + mpWon(amt) + (at ? ' (' + at + ')' : '') + ' 을 기록할까요?\n\n잘못 넣은 입금 줄은 PC 대시보드에서만 고칠 수 있습니다.')) return;
+    if (await pjSend({ id: id, pay: { amt: String(amt), at: at } }, pb, '입금을 보냈습니다') && PJ.cur === id) pjRedraw(id, 'pjPayAmt'); }
+});
+$('#projDlg').addEventListener('close', () => { PJ.cur = null; PJ.edit = false; });
 $('#pjQ').addEventListener('input', e => { PJ.q = e.target.value; renderProjects(); });
 $('#pjChips').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return; PJ.f = b.dataset.f; renderProjects(); });
 $('#pjList').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) openProject(b.dataset.p); });
@@ -2975,9 +3095,18 @@ function initMock(){
       { bsno:'2234567890', f:{ '상호(법인명)':'(주)바른식품', '대표자명':'이바른', '과세유형':'법인', '세무담당자':'이회계' }, updated:0, by:'' },
       { bsno:'3234567890', f:{ '상호(법인명)':'예전가게', '대표자명':'박예전', '과세유형':'간이', '세무담당자':'김세무', '폐업연월일':'2025-12-31' }, updated:0, by:'' }
     ],
-    prjList: () => { /* 데모 프로젝트(가짜 값) — 날짜는 오늘 기준 */
+    prjEdit: (r) => { /* 데모: 성수서버가 하는 일(바뀐 것만 얹기)을 바로 흉내 — 화면에는 다음에 목록을 받을 때 '반영됨'으로 보임. 시험이 보낸 내용을 볼 수 있게 window.__demoPrjEdits 에 남김 */
+      (window.__demoPrjEdits = window.__demoPrjEdits || []).push(JSON.parse(JSON.stringify(r)));
+      if (!r || (!r.f && !r.done && !r.pay && !r.log)) throw new Error('바뀐 내용이 없습니다.');
+      const rid = new Date().toISOString().replace(/\D/g, '').slice(0, 14) + String(100 + window.__demoPrjEdits.length).slice(-3), cur = MOCK.prjList();
+      cur.list = cur.list.map(p => (String(p.id) === String(r.id) ? Object.assign(pjApply(p, r, Date.now()), { mRid: rid, uAt: Date.now(), uBy: S.me, _wait: undefined }) : p));
+      cur.at = Date.now();
+      return { rid: rid, at: '' };
+    },
+    prjList: () => { /* 데모 프로젝트(가짜 값) — 날짜는 오늘 기준. 한 번 만든 뒤에는 그대로 둠(prjEdit 가 고친 것이 남게) */
+      if (db.prj) return db.prj;
       const iso = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
-      return { at: Date.now() - 600000, list: [
+      return db.prj = { at: Date.now() - 600000, list: [
         { id: 'p1', title: '한빛상사 법인세 세무조정', client: '한빛상사', ptype: '법인세 세무조정', status: 'work', recv: iso(-20), due: iso(5), lead: MEMBERS[1], team: [MEMBERS[2]], fee: '2000000', vat: true, paidAmt: '1000000', paidAt: iso(-10), pays: [{ amt: '1000000', at: iso(-10) }], invKind: '세금계산서', invAt: iso(-10), note: '가결산 자료 수령',
           tasks: [{ id: 't1', text: '결산 자료 요청', done: true, by: MEMBERS[1] }, { id: 't2', text: '세무조정 계산서 작성', done: false }], logs: [{ who: MEMBERS[1], t: Date.now() - 86400000, kind: 'note', text: '원장 수령, 조정 시작' }, { who: MEMBERS[0], t: Date.now() - 20 * 86400000, kind: 'create', text: '프로젝트 등록' }] },
         { id: 'p2', title: '김상속 상속세 신고', client: '김상속', ptype: '상속세', status: 'docs', recv: iso(-40), due: iso(-2), lead: MEMBERS[0], team: [], fee: '5000000', vat: true, paidAmt: '', invAt: '', note: '', tasks: [], logs: [] },
