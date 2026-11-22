@@ -697,6 +697,11 @@ const TAXCALC_ACQ = {
   lo: 6e8,
   hi: 9e8,
   gen: 4,
+  farm: 3,
+  inh: 28,
+  inhFarm: 23,
+  gift: 35,
+  sub: 2,
   heavy: 2,
   nong: 2,
   first: {
@@ -2400,6 +2405,50 @@ const TAXCALC = {
       warn,
       rows
     };
+    const kind = s.kind === "shop" || s.kind === "land" ? s.kind : "house",
+      cause = s.cause === "inherit" || s.cause === "gift" ? s.cause : "buy",
+      pct = x => `${+(x / 100).toFixed(3)}%`;
+    if (kind !== "house" || cause !== "buy") {
+      const farm = kind === "land" && cause !== "gift" && !!s.farm,
+        one = cause === "inherit" && kind === "house" && !!s.one;
+      const base = cause === "inherit" ? farm ? Q.inhFarm : Q.inh : cause === "gift" ? Q.gift : (farm ? Q.farm : Q.gen) * 10;
+      const r4 = (one ? base - Q.sub * 10 : base) * 10,
+        eduR = (base - Q.sub * 10) * 2,
+        nongR = one || kind === "house" && s.small85 ? 0 : Q.nong * 10;
+      const tax = fl(price * r4 / 1e4),
+        edu = fl(price * eduR / 1e4),
+        nong = fl(price * nongR / 1e4),
+        total = tax + edu + nong;
+      R("과세표준", cause === "inherit" ? "취득당시가액 — 상속은 시가표준액(제10조의2 ② 1호)" : cause === "gift" ? "취득당시가액 — 시가인정액, 시행령으로 정하는 가액 이하면 시가표준액도 선택 가능(제10조의2 ①·② 2호)" : "취득당시가액 — 사실상 취득가격(제10조의3), 지분으로 사면 그 지분의 가액(제11조 ②)", price);
+      const why = one ? "상속 2.8% − 중과기준세율 2% — 1가구 1주택 상속(제11조 ① 1호 나목·제15조 ① 2호 가목)" : cause === "inherit" ? farm ? "상속 농지 2.3%(제11조 ① 1호 가목)" : "상속 농지 외의 것 2.8%(제11조 ① 1호 나목)" : cause === "gift" ? "증여 등 무상취득 3.5%(제11조 ① 2호)" : farm ? "농지 3%(제11조 ① 7호 가목)" : "농지 외의 것 4%(제11조 ① 7호 나목)";
+      R("취득세", `${won(price)} × ${pct(r4)} — ${why}`, tax);
+      R("지방교육세", `${won(price)} × (${pct(base * 10)} − 2%) × 20% = ${pct(eduR)}(제151조 ① 1호)`, edu);
+      R("농어촌특별세", one ? "1가구 1주택 상속 — 비과세(농어촌특별세법 제4조 10호의4)" : !nongR ? "전용 85㎡ 이하 국민주택규모 — 비과세(농어촌특별세법 제4조 11호·시행령 제4조 ⑤)" : `${won(price)} × 2% × 10% = ${pct(nongR)}(농어촌특별세법 제5조 ① 6호)`, nong);
+      R("납부할 세액 합계", `취득세 + 지방교육세 + 농어촌특별세 — 취득가액의 ${+(total / price * 100).toFixed(3)}%`, total);
+      if (kind === "shop") warn.push("건축물대장에 주택으로 적히지 않은 건축물과 그 부속토지 기준입니다 — 상가·사무실·오피스텔 등(지방세법 제11조 ① 7호 나목, 주택의 범위는 같은 항 8호).");
+      if (farm) warn.push("농지 = 취득 당시 공부상 지목이 논·밭·과수원(축산용은 목장용지 포함)이고 실제 경작·재배·축산에 쓰는 토지입니다(지방세법 시행령 제21조). 자경농민 감면은 넣지 않았습니다.");
+      if (cause === "inherit" && kind === "house" && !one) warn.push("대통령령으로 정하는 1가구 1주택을 상속받으면 0.8%입니다 — 해당하면 '1가구 1주택 상속'을 체크하세요(지방세법 제15조 ① 2호 가목).");
+      if (one) warn.push("1가구 1주택의 범위는 지방세법 시행령이 정합니다 — 요건은 직접 확인하세요(제15조 ① 2호 가목).");
+      if (cause === "gift") warn.push(`부담부 증여에서 넘겨받는 채무액은 유상취득으로 따로 계산합니다(지방세법 제10조의2 ⑥) — 넣지 않았습니다.${kind === "house" ? " 조정대상지역 주택 증여 중과(제13조의2 ②)도 넣지 않았습니다." : ""}`);
+      warn.push("과밀억제권역 본점·공장, 대도시 법인 설립·전입, 골프장·고급오락장 등 중과(지방세법 제13조)와 감면은 넣지 않았습니다.");
+      return {
+        warn,
+        rows,
+        kind,
+        cause,
+        one,
+        farm,
+        whole: price,
+        mult: 0,
+        rate: r4 / 100,
+        tax,
+        red: 0,
+        edu,
+        nong,
+        total,
+        first: ""
+      };
+    }
     if (!(share > 0 && share <= 100)) return {
       err: "취득 지분율은 0보다 크고 100 이하로 넣으세요(전부 사면 100).",
       warn,
@@ -2420,7 +2469,6 @@ const TAXCALC = {
     const eff = n === 2 && s.temp2 ? 1 : n;
     const mult = corp ? 4 : first ? 0 : s.adjusted ? eff >= 3 ? 4 : eff === 2 ? 2 : 0 : eff >= 4 ? 4 : eff === 3 ? 2 : 0;
     const r4 = mult ? (Q.gen + Q.heavy * mult) * 100 : whole <= Q.lo ? 100 : whole <= Q.hi ? Math.floor(whole / 1.5e6 - 300 + 0.5 + 1e-9) : 300;
-    const pct = x => `${+(x / 100).toFixed(3)}%`;
     const tax = fl(price * r4 / 1e4),
       red = first ? Math.min(tax, first === "small" ? Q.first.capS : Q.first.cap) : 0;
     const eduR = mult ? (Q.gen - Q.heavy) * 20 : r4 / 10,
@@ -6475,6 +6523,10 @@ function PayDivCalc() {
   }, "\uB300\uD45C\uC774\uC0AC\uB294 \uADFC\uB85C\uC790\uAC00 \uC544\uB2C8\uB77C\uACE0 \uBCF4\uC544 \uACE0\uC6A9\xB7\uC0B0\uC7AC\uBCF4\uD5D8\uC744 \uBE8C(\uADFC\uB85C\uC790\uC778 \uC784\uC6D0\uC774\uBA74 \uB354 \uB098\uC634) \xB7 \uAE09\uC5EC 0\uC6D0\uC77C \uB54C \uC9C0\uC5ED\uAC00\uC785\uC790 \uAC74\uAC15\uBCF4\uD5D8\uB8CC\xB7\uAD6D\uBBFC\uC5F0\uAE08 \xB7 \uC18C\uB4DD\uC6D4\uC561\uBCF4\uD5D8\uB8CC \uC0C1\uD55C \xB7 \uBE44\uACFC\uC138 \uAE09\uC5EC(\uC2DD\uB300 \uB4F1)\xB7\uC0C1\uC5EC\xB7\uD1F4\uC9C1\uAE08 \xB7 \uB2E4\uB978 \uC885\uD569\uC18C\uB4DD\xB7\uB2E4\uB978 \uAE08\uC735\uC18C\uB4DD \xB7 \uC790\uB140\xB7\uC5F0\uAE08\xB7\uC758\uB8CC\uBE44 \uB4F1 \uADF8 \uBC16\uC758 \uACF5\uC81C \xB7 \uC784\uC6D0 \uBCF4\uC218 \uD55C\uB3C4(\uC815\uAD00\xB7\uC8FC\uC8FC\uCD1D\uD68C)\uC640 \uACFC\uB2E4 \uBCF4\uC218 \uC190\uAE08\uBD88\uC0B0\uC785 \xB7 \uC774\uC775\uC900\uBE44\uAE08 \uC801\uB9BD\xB7\uBC30\uB2F9\uAC00\uB2A5\uC774\uC775 \uD310\uB2E8 \xB7 \uB2E4\uB978 \uC8FC\uC8FC \uBAAB \uBC30\uB2F9(\uC9C0\uBD84\uC728) \xB7 \uBC95\uC778\uC138 \uAC10\uBA74\xB7\uCD5C\uC800\uD55C\uC138\xB7\uC774\uC6D4\uACB0\uC190\uAE08\xB7\uD1A0\uC9C0\uB4F1 \uC591\uB3C4\uC18C\uB4DD \xB7 \uC870\uC138\uD2B9\uB840\uC81C\uD55C\uBC95 \uC81C104\uC870\uC75827 \uBC30\uB2F9\uC18C\uB4DD \uD2B9\uB840 \xB7 \uADFC\uB85C\uC18C\uB4DD\uC138\uC561\uACF5\uC81C\uB294 \uC0B0\uCD9C\uC138\uC561\uC744 \uC18C\uB4DD\uAE08\uC561 \uBE44\uC728\uB85C \uB098\uB208 \uC2E4\uBB34 \uC0B0\uC2DD.")));
 }
 const ACQ_INIT = {
+  kind: "house",
+  cause: "buy",
+  one: false,
+  farm: "",
   who: "person",
   price: 0,
   share: 100,
@@ -6490,7 +6542,9 @@ function AcqTaxCalc() {
     ...o,
     [k]: v
   }));
-  const person = s.who !== "corp",
+  const isHouse = s.kind === "house",
+    house = isHouse && s.cause === "buy",
+    person = house && s.who !== "corp",
     r = TAXCALC.acqTax({
       ...s,
       first: person && s.houses === "1" ? s.first : ""
@@ -6523,19 +6577,28 @@ function AcqTaxCalc() {
   }, hint));
   return React.createElement(Card, null, React.createElement(CardTitle, {
     right: "\uC9C0\uBC29\uC138\uBC95 \uC81C11\uC870\xB7\uC81C13\uC870\uC7582\xB7\uC81C151\uC870 \xB7 \uB18D\uC5B4\uCD0C\uD2B9\uBCC4\uC138\uBC95 \uC81C5\uC870"
-  }, "\uCDE8\uB4DD\uC138 \u2014 \uC8FC\uD0DD\uC744 \uC0AC\uC11C \uCDE8\uB4DD\uD560 \uB54C"), React.createElement("style", null, ".aq-grid input:not([type=checkbox]), .aq-grid select { box-sizing: border-box; }"), React.createElement("div", {
+  }, "\uCDE8\uB4DD\uC138 \u2014 \uBD80\uB3D9\uC0B0\uC744 \uCDE8\uB4DD\uD560 \uB54C(\uB9E4\uB9E4 \xB7 \uC0C1\uC18D \xB7 \uC99D\uC5EC)"), React.createElement("style", null, ".aq-grid input:not([type=checkbox]), .aq-grid select { box-sizing: border-box; }"), React.createElement("div", {
     className: "aq-grid",
     style: calcGrid
   }, React.createElement(CalcField, {
+    label: "\uBB3C\uAC74 \uC885\uB958",
+    hint: "\uC0C1\uAC00 = \uC8FC\uD0DD\uC774 \uC544\uB2CC \uAC74\uCD95\uBB3C\uACFC \uADF8 \uBD80\uC18D\uD1A0\uC9C0(\uC0AC\uBB34\uC2E4\xB7\uC624\uD53C\uC2A4\uD154 \uD3EC\uD568)"
+  }, sel("kind", [["house", "주택"], ["shop", "상가·건물(주택 외)"], ["land", "토지"]])), React.createElement(CalcField, {
+    label: "\uCDE8\uB4DD \uC6D0\uC778",
+    hint: "\uC0C1\uC18D 2.8%(\uB18D\uC9C0 2.3%) \xB7 \uC99D\uC5EC 3.5%(\uC81C11\uC870 \u2460 1\uD638\xB72\uD638)"
+  }, sel("cause", [["buy", "매매(유상)"], ["inherit", "상속"], ["gift", "증여"]])), s.kind === "land" && s.cause !== "gift" && React.createElement(CalcField, {
+    label: "\uD1A0\uC9C0 \uAD6C\uBD84",
+    hint: s.cause === "inherit" ? "농지 2.3% · 농지 외 2.8%(제11조 ① 1호)" : "농지 3% · 농지 외 4%(제11조 ① 7호)"
+  }, sel("farm", [["", "농지 외(대지·임야·잡종지 등)"], ["1", "농지(논·밭·과수원·목장용지)"]])), house && React.createElement(CalcField, {
     label: "\uCDE8\uB4DD\uC790",
     hint: "\uBC95\uC778\uC740 \uC8FC\uD0DD \uC218\uC640 \uC0C1\uAD00\uC5C6\uC774 12%(\uC81C13\uC870\uC7582 \u2460 1\uD638)"
   }, sel("who", [["person", "개인"], ["corp", "법인"]])), React.createElement(CalcField, {
     label: "\uCDE8\uB4DD\uAC00\uC561",
-    hint: "\uC0AC\uC2E4\uC0C1 \uCDE8\uB4DD\uAC00\uACA9 \u2014 \uC9C0\uBD84\uC73C\uB85C \uC0AC\uBA74 \uADF8 \uC9C0\uBD84\uC758 \uAC00\uC561"
+    hint: s.cause === "inherit" ? "상속 = 시가표준액(제10조의2 ② 1호)" : s.cause === "gift" ? "증여 = 시가인정액(제10조의2 ①)" : "사실상 취득가격 — 지분으로 사면 그 지분의 가액"
   }, React.createElement(MoneyIn, {
     v: s.price,
     set: up("price")
-  })), React.createElement(CalcField, {
+  })), house && React.createElement(CalcField, {
     label: "\uCDE8\uB4DD \uC9C0\uBD84\uC728(%)",
     hint: "\uC804\uBD80 \uC0AC\uBA74 100 \u2014 \uC138\uC728\uC740 \uC804\uCCB4 \uC8FC\uD0DD\uAC00\uC561\uC73C\uB85C \uD310\uB2E8"
   }, React.createElement("input", {
@@ -6549,10 +6612,10 @@ function AcqTaxCalc() {
       width: "100%",
       textAlign: "right"
     }
-  })), React.createElement(CalcField, {
+  })), isHouse && React.createElement(CalcField, {
     label: "\uC804\uC6A9\uBA74\uC801",
     hint: "85\u33A1 \uC774\uD558(\uAD6D\uBBFC\uC8FC\uD0DD\uADDC\uBAA8)\uB294 \uB18D\uC5B4\uCD0C\uD2B9\uBCC4\uC138 \uBE44\uACFC\uC138"
-  }, sel("small85", [["1", "85㎡ 이하"], ["", "85㎡ 초과"]])), person && React.createElement(CalcField, {
+  }, sel("small85", [["1", "85㎡ 이하"], ["", "85㎡ 초과"]])), isHouse && s.cause === "inherit" && ck("one", "1가구 1주택 상속", "0.8% · 농어촌특별세 비과세(제15조 ① 2호 가목)"), person && React.createElement(CalcField, {
     label: "1\uC138\uB300 \uC8FC\uD0DD \uC218(\uC774 \uC8FC\uD0DD \uD3EC\uD568)",
     hint: "\uCDE8\uB4DD \uB4A4 \uC138\uB300 \uC804\uCCB4 \uC8FC\uD0DD \uC218 \u2014 \uC8FC\uD0DD \uC218\uC5D0\uC11C \uBE7C\uB294 \uC8FC\uD0DD\uC740 \uC9C1\uC811 \uD310\uB2E8"
   }, sel("houses", [["1", "1주택"], ["2", "2주택"], ["3", "3주택"], ["4", "4주택 이상"]])), person && ck("adjusted", "조정대상지역 주택", "2주택부터 8% · 3주택 이상 12%"), person && s.houses === "2" && ck("temp2", "일시적 2주택", "종전 주택을 기간 안에 처분 — 중과 안 함"), person && s.houses === "1" && React.createElement(CalcField, {
@@ -6572,11 +6635,11 @@ function AcqTaxCalc() {
     big: true
   })))), React.createElement(NoteGrid, null, React.createElement(NoteItem, {
     t: "\uACC4\uC0B0 \uAE30\uC900(\uBC95\uB839 \uC6D0\uBB38 \uD655\uC778 2026-11-22)"
-  }, "\uC138\uC728: 6\uC5B5 \uC6D0 \uC774\uD558 1% \xB7 6\uC5B5 \uCD08\uACFC 9\uC5B5 \uC774\uD558 (\uAC00\uC561 \xD7 2 \xF7 3\uC5B5 \u2212 3)% \xB7 9\uC5B5 \uCD08\uACFC 3%(\uC9C0\uBC29\uC138\uBC95 \uC81C11\uC870 \u2460 8\uD638). \uC911\uACFC: \uBC95\uC778 12% \xB7 \uC870\uC815\uB300\uC0C1\uC9C0\uC5ED 2\uC8FC\uD0DD\uACFC \uADF8 \uBC16 3\uC8FC\uD0DD 8% \xB7 \uC870\uC815\uB300\uC0C1\uC9C0\uC5ED 3\uC8FC\uD0DD \uC774\uC0C1\uACFC \uADF8 \uBC16 4\uC8FC\uD0DD \uC774\uC0C1 12%(\uC81C13\uC870\uC7582 \u2460, \uC911\uACFC\uAE30\uC900\uC138\uC728 2% \u2014 \uC81C6\uC870 19\uD638). \uC9C0\uBC29\uAD50\uC721\uC138 = \uC138\uC728\uC758 \uC808\uBC18 \xD7 20%, \uC911\uACFC\uBA74 0.4%(\uC81C151\uC870 \u2460 1\uD638). \uB18D\uC5B4\uCD0C\uD2B9\uBCC4\uC138 = \uD45C\uC900\uC138\uC728\uC744 2%\uB85C \uBCF8 \uCDE8\uB4DD\uC138\uC561 \xD7 10%(0.2%, 8% \uC911\uACFC 0.6%, 12% \uC911\uACFC 1.0% \u2014 \uB18D\uC5B4\uCD0C\uD2B9\uBCC4\uC138\uBC95 \uC81C5\uC870 \u2460 6\uD638), \uAD6D\uBBFC\uC8FC\uD0DD\uADDC\uBAA8 \uC774\uD558 \uBE44\uACFC\uC138(\uC81C4\uC870 11\uD638). \uC0DD\uC560\uCD5C\uCD08 \uAC10\uBA74 200\uB9CC \uC6D0(\uC18C\uD615\uC8FC\uD0DD\xB7\uC778\uAD6C\uAC10\uC18C\uC9C0\uC5ED 300\uB9CC \uC6D0, \uC9C0\uBC29\uC138\uD2B9\uB840\uC81C\uD55C\uBC95 \uC81C36\uC870\uC7583). \uAE08\uC561\uC740 \uC6D0 \uBBF8\uB9CC \uBC84\uB9BC \u2014 \uACE0\uC9C0\xB7\uC2E0\uACE0 \uD654\uBA74\uACFC \uBA87 \uC6D0 \uB2E4\uB97C \uC218 \uC788\uC2B5\uB2C8\uB2E4. \uC138\uC728\xB7\uAC10\uBA74\uC740 \uAC1C\uC815\uB420 \uC218 \uC788\uC2B5\uB2C8\uB2E4."), React.createElement(NoteItem, {
+  }, "\uC8FC\uD0DD \uC138\uC728: 6\uC5B5 \uC6D0 \uC774\uD558 1% \xB7 6\uC5B5 \uCD08\uACFC 9\uC5B5 \uC774\uD558 (\uAC00\uC561 \xD7 2 \xF7 3\uC5B5 \u2212 3)% \xB7 9\uC5B5 \uCD08\uACFC 3%(\uC9C0\uBC29\uC138\uBC95 \uC81C11\uC870 \u2460 8\uD638). \uC911\uACFC: \uBC95\uC778 12% \xB7 \uC870\uC815\uB300\uC0C1\uC9C0\uC5ED 2\uC8FC\uD0DD\uACFC \uADF8 \uBC16 3\uC8FC\uD0DD 8% \xB7 \uC870\uC815\uB300\uC0C1\uC9C0\uC5ED 3\uC8FC\uD0DD \uC774\uC0C1\uACFC \uADF8 \uBC16 4\uC8FC\uD0DD \uC774\uC0C1 12%(\uC81C13\uC870\uC7582 \u2460, \uC911\uACFC\uAE30\uC900\uC138\uC728 2% \u2014 \uC81C6\uC870 19\uD638). \uC9C0\uBC29\uAD50\uC721\uC138 = \uC138\uC728\uC758 \uC808\uBC18 \xD7 20%, \uC911\uACFC\uBA74 0.4%(\uC81C151\uC870 \u2460 1\uD638). \uB18D\uC5B4\uCD0C\uD2B9\uBCC4\uC138 = \uD45C\uC900\uC138\uC728\uC744 2%\uB85C \uBCF8 \uCDE8\uB4DD\uC138\uC561 \xD7 10%(0.2%, 8% \uC911\uACFC 0.6%, 12% \uC911\uACFC 1.0% \u2014 \uB18D\uC5B4\uCD0C\uD2B9\uBCC4\uC138\uBC95 \uC81C5\uC870 \u2460 6\uD638), \uAD6D\uBBFC\uC8FC\uD0DD\uADDC\uBAA8 \uC774\uD558 \uBE44\uACFC\uC138(\uC81C4\uC870 11\uD638). \uC0DD\uC560\uCD5C\uCD08 \uAC10\uBA74 200\uB9CC \uC6D0(\uC18C\uD615\uC8FC\uD0DD\xB7\uC778\uAD6C\uAC10\uC18C\uC9C0\uC5ED 300\uB9CC \uC6D0, \uC9C0\uBC29\uC138\uD2B9\uB840\uC81C\uD55C\uBC95 \uC81C36\uC870\uC7583). \uC0C1\uAC00 \uB4F1 \uC8FC\uD0DD\uC774 \uC544\uB2CC \uAC74\uCD95\uBB3C\uACFC \uB18D\uC9C0 \uC678 \uD1A0\uC9C0 4% \xB7 \uB18D\uC9C0 3%(\uC81C11\uC870 \u2460 7\uD638, \uB18D\uC9C0 \uBC94\uC704 \uC2DC\uD589\uB839 \uC81C21\uC870) \u2014 \uC9C0\uBC29\uAD50\uC721\uC138 (\uC138\uC728 \u2212 2%) \xD7 20% = 0.4% \xB7 \uB18D\uC9C0 0.2%(\uC81C151\uC870 \u2460 1\uD638), \uB18D\uC5B4\uCD0C\uD2B9\uBCC4\uC138 0.2% \u2192 \uD569\uACC4 4.6% \xB7 \uB18D\uC9C0 3.4%. \uC0C1\uC18D 2.8% \xB7 \uB18D\uC9C0 2.3%(\uC81C11\uC870 \u2460 1\uD638) \u2192 \uD569\uACC4 3.16% \xB7 \uB18D\uC9C0 2.56%, 1\uAC00\uAD6C 1\uC8FC\uD0DD \uC0C1\uC18D 0.8% + \uC9C0\uBC29\uAD50\uC721\uC138 0.16% = 0.96%(\uC81C15\uC870 \u2460 2\uD638 \uAC00\uBAA9, \uB18D\uC5B4\uCD0C\uD2B9\uBCC4\uC138 \uBE44\uACFC\uC138 \u2014 \uB18D\uC5B4\uCD0C\uD2B9\uBCC4\uC138\uBC95 \uC81C4\uC870 10\uD638\uC7584), \uC99D\uC5EC 3.5%(\uC81C11\uC870 \u2460 2\uD638) \u2192 \uD569\uACC4 4.0%. \uAD6D\uBBFC\uC8FC\uD0DD\uADDC\uBAA8 \uC774\uD558 \uC8FC\uD0DD\uC740 \uC0C1\uC18D\xB7\uC99D\uC5EC\uB3C4 \uB18D\uC5B4\uCD0C\uD2B9\uBCC4\uC138 \uBE44\uACFC\uC138(\uC81C4\uC870 11\uD638). \uAE08\uC561\uC740 \uC6D0 \uBBF8\uB9CC \uBC84\uB9BC \u2014 \uACE0\uC9C0\xB7\uC2E0\uACE0 \uD654\uBA74\uACFC \uBA87 \uC6D0 \uB2E4\uB97C \uC218 \uC788\uC2B5\uB2C8\uB2E4. \uC138\uC728\xB7\uAC10\uBA74\uC740 \uAC1C\uC815\uB420 \uC218 \uC788\uC2B5\uB2C8\uB2E4."), React.createElement(NoteItem, {
     t: "\uD655\uC778\uD560 \uAC83"
-  }, "\uC8FC\uD0DD \uC218\xB71\uC138\uB300 \uBC94\uC704\xB7\uC8FC\uD0DD \uC218\uC5D0\uC11C \uBE7C\uB294 \uC8FC\uD0DD(\uC785\uC8FC\uAD8C\xB7\uBD84\uC591\uAD8C\xB7\uC624\uD53C\uC2A4\uD154\xB7\uC0C1\uC18D \uC8FC\uD0DD \uB4F1 \u2014 \uC9C0\uBC29\uC138\uBC95 \uC81C13\uC870\uC7582 \u2464\uAC00 \uB9E1\uAE34 \uC2DC\uD589\uB839) \xB7 \uC870\uC815\uB300\uC0C1\uC9C0\uC5ED \uC9C0\uC815 \uC5EC\uBD80\uC640 \uC9C0\uC815 \uC804 \uACC4\uC57D(\uC81C13\uC870\uC7582 \u2463) \xB7 \uC77C\uC2DC\uC801 2\uC8FC\uD0DD \uCC98\uBD84 \uAE30\uAC04(\uC2DC\uD589\uB839 \uC81C28\uC870\uC7585) \xB7 \uACFC\uC138\uD45C\uC900\uC5D0 \uB4E4\uC5B4\uAC00\uB294 \uBD80\uB300\uBE44\uC6A9 \uBC94\uC704(\uC0AC\uC2E4\uC0C1 \uCDE8\uB4DD\uAC00\uACA9 \u2014 \uC81C10\uC870\uC7583\uACFC \uADF8 \uC2DC\uD589\uB839) \xB7 \uC2E0\uACE0\xB7\uB0A9\uBD80 \uAE30\uD55C."), React.createElement(NoteItem, {
+  }, "\uC0C1\uC18D\xB7\uC99D\uC5EC\uC758 \uACFC\uC138\uD45C\uC900(\uC0C1\uC18D = \uC2DC\uAC00\uD45C\uC900\uC561, \uC99D\uC5EC = \uC2DC\uAC00\uC778\uC815\uC561 \u2014 \uC81C10\uC870\uC7582) \xB7 \uC0C1\uC18D 1\uAC00\uAD6C 1\uC8FC\uD0DD\uC758 \uBC94\uC704(\uC81C15\uC870 \u2460 2\uD638 \uAC00\uBAA9\uC774 \uB9E1\uAE34 \uC2DC\uD589\uB839) \xB7 \uBB3C\uAC74 \uC885\uB958 \u2014 \uAC74\uCD95\uBB3C\uB300\uC7A5\uC5D0 \uC8FC\uD0DD\uC73C\uB85C \uC801\uD614\uB294\uC9C0, \uC8FC\uD0DD\uC5D0 \uB538\uB9B0 \uD1A0\uC9C0\uB9CC \uC0AC\uB294 \uACBD\uC6B0(\uC81C11\uC870 \u2460 8\uD638\xB7\u2463), \uB18D\uC9C0 \uC5EC\uBD80(\uC2DC\uD589\uB839 \uC81C21\uC870) \xB7 \uC8FC\uD0DD \uC218\xB71\uC138\uB300 \uBC94\uC704\xB7\uC8FC\uD0DD \uC218\uC5D0\uC11C \uBE7C\uB294 \uC8FC\uD0DD(\uC785\uC8FC\uAD8C\xB7\uBD84\uC591\uAD8C\xB7\uC624\uD53C\uC2A4\uD154\xB7\uC0C1\uC18D \uC8FC\uD0DD \uB4F1 \u2014 \uC9C0\uBC29\uC138\uBC95 \uC81C13\uC870\uC7582 \u2464\uAC00 \uB9E1\uAE34 \uC2DC\uD589\uB839) \xB7 \uC870\uC815\uB300\uC0C1\uC9C0\uC5ED \uC9C0\uC815 \uC5EC\uBD80\uC640 \uC9C0\uC815 \uC804 \uACC4\uC57D(\uC81C13\uC870\uC7582 \u2463) \xB7 \uC77C\uC2DC\uC801 2\uC8FC\uD0DD \uCC98\uBD84 \uAE30\uAC04(\uC2DC\uD589\uB839 \uC81C28\uC870\uC7585) \xB7 \uACFC\uC138\uD45C\uC900\uC5D0 \uB4E4\uC5B4\uAC00\uB294 \uBD80\uB300\uBE44\uC6A9 \uBC94\uC704(\uC0AC\uC2E4\uC0C1 \uCDE8\uB4DD\uAC00\uACA9 \u2014 \uC81C10\uC870\uC7583\uACFC \uADF8 \uC2DC\uD589\uB839) \xB7 \uC2E0\uACE0\xB7\uB0A9\uBD80 \uAE30\uD55C."), React.createElement(NoteItem, {
     t: "\uBC18\uC601\uD558\uC9C0 \uC54A\uC740 \uAC83"
-  }, "\uC0C1\uC18D\xB7\uC99D\uC5EC(\uBB34\uC0C1\uCDE8\uB4DD)\xB7\uC2E0\uCD95(\uC6D0\uC2DC\uCDE8\uB4DD)\xB7\uD1A0\uC9C0\xB7\uC0C1\uAC00\xB7\uC624\uD53C\uC2A4\uD154\xB7\uB18D\uC9C0 \xB7 \uACE0\uAE09\uC8FC\uD0DD \uB4F1 \uC81C13\uC870 \u2464 \uC911\uACFC \xB7 \uC870\uC815\uB300\uC0C1\uC9C0\uC5ED \uC8FC\uD0DD \uC99D\uC5EC \uC911\uACFC(\uC81C13\uC870\uC7582 \u2461) \xB7 \uC0DD\uC560\uCD5C\uCD08 \uAC10\uBA74 \uB54C \uC9C0\uBC29\uAD50\uC721\uC138\xB7\uB18D\uC5B4\uCD0C\uD2B9\uBCC4\uC138 \uC870\uC815 \xB7 \uCD9C\uC0B0\xB7\uC591\uC721 \uC8FC\uD0DD, \uC784\uB300\uC0AC\uC5C5\uC790, \uC778\uAD6C\uAC10\uC18C\uC9C0\uC5ED \uB4F1 \uADF8 \uBC16\uC758 \uAC10\uBA74 \xB7 \uC870\uB840\uB85C \uB2EC\uB77C\uC9C0\uB294 \uC138\uC728 \xB7 \uC7AC\uC0B0\uC138\xB7\uC885\uD569\uBD80\uB3D9\uC0B0\uC138(\uBCF4\uC720\uC138) \xB7 \uB4F1\uAE30 \uBE44\uC6A9(\uBC95\uBB34\uC0AC \uBCF4\uC218\xB7\uC778\uC9C0\xB7\uC99D\uC9C0\xB7\uAD6D\uBBFC\uC8FC\uD0DD\uCC44\uAD8C).")));
+  }, "\uC2E0\uCD95(\uC6D0\uC2DC\uCDE8\uB4DD) \xB7 \uBD80\uB2F4\uBD80 \uC99D\uC5EC\uC758 \uCC44\uBB34 \uBD80\uBD84(\uC81C10\uC870\uC7582 \u2465) \xB7 \uBE44\uC601\uB9AC\uC0AC\uC5C5\uC790 \uC99D\uC5EC 2.8%(\uC81C11\uC870 \u2460 2\uD638 \uB2E8\uC11C) \xB7 \uC790\uACBD\uB18D\uBBFC \uB18D\uC9C0 \uC0C1\uC18D \uD2B9\uB840(\uC81C15\uC870 \u2460 2\uD638 \uB098\uBAA9) \xB7 \uACFC\uBC00\uC5B5\uC81C\uAD8C\uC5ED \uBCF8\uC810\xB7\uACF5\uC7A5, \uB300\uB3C4\uC2DC \uBC95\uC778 \uC124\uB9BD\xB7\uC804\uC785, \uACE8\uD504\uC7A5\xB7\uACE0\uAE09\uC8FC\uD0DD\xB7\uACE0\uAE09\uC624\uB77D\uC7A5 \uC911\uACFC(\uC81C13\uC870) \xB7 \uC790\uACBD\uB18D\uBBFC \uB4F1 \uB18D\uC9C0 \uAC10\uBA74 \xB7 \uC870\uC815\uB300\uC0C1\uC9C0\uC5ED \uC8FC\uD0DD \uC99D\uC5EC \uC911\uACFC(\uC81C13\uC870\uC7582 \u2461) \xB7 \uC0DD\uC560\uCD5C\uCD08 \uAC10\uBA74 \uB54C \uC9C0\uBC29\uAD50\uC721\uC138\xB7\uB18D\uC5B4\uCD0C\uD2B9\uBCC4\uC138 \uC870\uC815 \xB7 \uCD9C\uC0B0\xB7\uC591\uC721 \uC8FC\uD0DD, \uC784\uB300\uC0AC\uC5C5\uC790, \uC778\uAD6C\uAC10\uC18C\uC9C0\uC5ED \uB4F1 \uADF8 \uBC16\uC758 \uAC10\uBA74 \xB7 \uC870\uB840\uB85C \uB2EC\uB77C\uC9C0\uB294 \uC138\uC728 \xB7 \uC7AC\uC0B0\uC138\xB7\uC885\uD569\uBD80\uB3D9\uC0B0\uC138(\uBCF4\uC720\uC138) \xB7 \uB4F1\uAE30 \uBE44\uC6A9(\uBC95\uBB34\uC0AC \uBCF4\uC218\xB7\uC778\uC9C0\xB7\uC99D\uC9C0\xB7\uAD6D\uBBFC\uC8FC\uD0DD\uCC44\uAD8C).")));
 }
 function CalcPage() {
   const G = [["pen", "가산세", []], ["payg", "급여 및 4대보험 정산", [["pay", "급여·4대보험"], ["ret", "퇴직금"], ["ye", "연말정산"], ["hi", "건강보험료 정산"], ["pd", "급여·배당 비교"]]], ["asset", "재산세", [["ih", "상속세"], ["gf", "증여세"], ["yd", "양도세"], ["aq", "취득세"]]]];
