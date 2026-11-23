@@ -693,6 +693,19 @@ const TAXCALC_PAYDIV = {
   corp: [[2e8, 10, 0, 0], [2e10, 20, 2e7, 2e8], [3e11, 22, 398e7, 2e10], [Infinity, 25, 6558e7, 3e11]],
   small: [[2e10, 20, 0, 0], [3e11, 22, 4e9, 2e10], [Infinity, 25, 656e8, 3e11]]
 };
+const TAXCALC_PAYRET = {
+  it: {
+    rate: 0.1,
+    from12: "2012-01-01",
+    to19: "2019-12-31",
+    from20: "2020-01-01",
+    m12: 3,
+    m20: 2
+  },
+  corp: {
+    rate: 0.1
+  }
+};
 const TAXCALC_ACQ = {
   lo: 6e8,
   hi: 9e8,
@@ -2361,17 +2374,11 @@ const TAXCALC = {
       name,
       ...TAXCALC.payDivOne(S, amt - S, o)
     }));
-    const step = Math.max(1e6, Math.ceil(amt / 200 / 1e6) * 1e6);
-    let best = null,
-      any = null;
-    const see = r => {
-      if (!any || r.burden < any.burden) any = r;
-      if (r.keep >= 0 && (!best || r.burden < best.burden)) best = r;
-    };
-    for (let S = 0; S <= amt; S += step) see(TAXCALC.payDivOne(S, amt - S, o));
-    see(cols[0]);
-    const short = !best;
-    if (short) best = any;
+    const {
+      best,
+      short,
+      step
+    } = TAXCALC.payDivBest(amt, o);
     const low = cols.reduce((a, c, i) => c.burden < cols[a].burden ? i : a, 0);
     cols[0].warn.forEach(w => warn.push(w));
     if (cols.some(c => c.loss)) warn.push("급여와 사업주 보험료가 법인 이익보다 큰 칸이 있습니다 — 그 칸은 결손이라 법인세 0원으로 두었습니다(이월결손금 효과는 반영하지 않음).");
@@ -2387,6 +2394,363 @@ const TAXCALC = {
       short,
       mix,
       step
+    };
+  },
+  payDivG(y) {
+    const ys = Object.keys(TAXCALC_PAYDIV.gross).map(Number).sort((a, b) => a - b);
+    let ry = ys.filter(x => x <= y).pop();
+    if (ry === undefined) ry = ys[0];
+    return {
+      ry,
+      g: TAXCALC_PAYDIV.gross[ry]
+    };
+  },
+  payDivBest(amt, o) {
+    const step = Math.max(1e6, Math.ceil(amt / 200 / 1e6) * 1e6);
+    let best = null,
+      any = null;
+    const see = r => {
+      if (!any || r.burden < any.burden) any = r;
+      if (r.keep >= 0 && (!best || r.burden < best.burden)) best = r;
+    };
+    for (let S = 0; S <= amt; S += step) see(TAXCALC.payDivOne(S, amt - S, o));
+    see(TAXCALC.payDivOne(amt, 0, o));
+    return {
+      best: best || any,
+      short: !best,
+      step
+    };
+  },
+  payDivTidy(warn) {
+    const re = /4대보험 요율이 계산기에 없습니다|국민연금 기준소득월액 상·하한이 계산기에 없습니다/,
+      fut = warn.filter(w => re.test(w));
+    const yrs = [...new Set(fut.map(w => (w.match(/^(\d{4})/) || [])[1]).filter(Boolean))].sort();
+    const one = fut.length ? [`${yrs.length ? yrs.join('·') + '년' : '뒤 연도'} 4대보험 요율·국민연금 기준소득월액 상·하한은 계산기에 있는 마지막 값으로 계산했습니다.`] : [];
+    return [...new Set(warn.filter(w => !re.test(w)).concat(one))];
+  },
+  payDivPlan(s) {
+    const Q = TAXCALC_PAYDIV,
+      num = v => Math.max(0, Math.floor(+v || 0)),
+      warn = [];
+    const y0 = parseInt(s.y, 10) || Q.from,
+      n = Math.min(10, Math.max(1, parseInt(s.n, 10) || 1));
+    const profit = num(s.profit),
+      amt = num(s.amt),
+      saved = num(s.saved);
+    if (!profit || !amt) return {
+      err: "해마다 법인 이익과 대표가 가져갈 금액을 넣으면 계산합니다.",
+      warn,
+      rows: []
+    };
+    if (y0 < Q.from) return {
+      err: `${Q.from}년부터 계산합니다(그 전 사업연도는 법인세율·배당가산율이 다름).`,
+      warn,
+      rows: []
+    };
+    const oOf = y => ({
+      y,
+      profit,
+      fam: Math.max(1, num(s.fam) || 1),
+      small: !!s.small,
+      g: TAXCALC.payDivG(y).g
+    });
+    const rows = [],
+      tot = {
+        split: 0,
+        lump: 0,
+        wage: 0
+      },
+      net = {
+        split: 0,
+        lump: 0,
+        wage: 0
+      };
+    let acc = saved,
+      dSum = 0,
+      short = false;
+    for (let i = 0; i < n; i++) {
+      const y = y0 + i,
+        o = oOf(y),
+        b = TAXCALC.payDivBest(amt, o),
+        w = TAXCALC.payDivOne(amt, 0, o);
+      acc += b.best.keep;
+      dSum += b.best.D;
+      short = short || b.short;
+      rows.push({
+        y,
+        g: o.g,
+        S: b.best.S,
+        D: b.best.D,
+        sep: b.best.sep,
+        burden: b.best.burden,
+        net: b.best.net,
+        keep: b.best.keep,
+        acc,
+        wage: w.burden
+      });
+      tot.split += b.best.burden;
+      net.split += b.best.net;
+      tot.wage += w.burden;
+      net.wage += w.net;
+      b.best.warn.concat(w.warn).forEach(x => warn.push(x));
+    }
+    rows.forEach((r, i) => {
+      const x = TAXCALC.payDivOne(r.S, i === n - 1 ? dSum : 0, oOf(r.y));
+      r.lump = x.burden;
+      tot.lump += x.burden;
+      net.lump += x.net;
+    });
+    if (rows.some(r => r.acc < 0)) warn.push("쌓인 이익잉여금이 0원보다 적어지는 해가 있습니다 — 그 해 배당은 배당가능이익이 모자랄 수 있습니다(시작할 때 쌓인 이익잉여금을 넣어 보세요).");
+    if (short) warn.push("어느 조합도 그 해 세후 이익만으로는 모자란 해가 있어, 그 해는 전체에서 합계가 가장 적은 조합을 썼습니다.");
+    const maxG = Math.max(...Object.keys(Q.gross).map(Number));
+    if (y0 + n - 1 > maxG) warn.push(`${maxG + 1}년 이후도 지금 법(세율·배당가산율·보험료율)이 그대로라고 보고 계산했습니다.`);
+    return {
+      y0,
+      n,
+      rows,
+      tot,
+      net,
+      dSum,
+      save: tot.lump - tot.split,
+      saveWage: tot.wage - tot.split,
+      warn: TAXCALC.payDivTidy(warn)
+    };
+  },
+  payDivRetire(s) {
+    const P = TAXCALC_PAYRET,
+      num = v => Math.max(0, Math.floor(+v || 0)),
+      fl = x => Math.floor(x + 1e-6),
+      warn = [];
+    const ok = d => /^\d{4}-\d{2}-\d{2}$/.test(d || ""),
+      pay = num(s.pay),
+      profit = num(s.profit);
+    if (!ok(s.join) || !ok(s.out) || !pay || !profit) return {
+      err: "임원 입사일·퇴직일·퇴직 전 1년 총급여·그 해 법인 이익을 넣으면 계산합니다.",
+      warn,
+      cols: []
+    };
+    if (s.out <= s.join) return {
+      err: "퇴직일이 입사일보다 뒤여야 합니다.",
+      warn,
+      cols: []
+    };
+    const utc = d => {
+      const [y, m, dd] = d.split("-").map(Number);
+      return Date.UTC(y, m - 1, dd);
+    };
+    const last = new Date(utc(s.out) - 864e5).toISOString().slice(0, 10);
+    const months = (a, b, up) => {
+      if (b < a) return 0;
+      const [ya, ma, da] = a.split("-").map(Number),
+        e = utc(b) + 864e5;
+      const addM = k => {
+        const t = new Date(Date.UTC(ya, ma - 1 + k, 1)),
+          dim = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+        return Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), Math.min(da, dim));
+      };
+      let m = 0;
+      while (addM(m + 1) <= e) m++;
+      return m + (up && addM(m) < e ? 1 : 0);
+    };
+    const blank = v => v === "" || v === undefined || v === null,
+      pay19 = blank(s.pay19) ? pay : num(s.pay19),
+      I = P.it;
+    const m12 = months(s.join > I.from12 ? s.join : I.from12, last < I.to19 ? last : I.to19, true),
+      m20 = months(s.join > I.from20 ? s.join : I.from20, last, true);
+    const itLim = fl(pay19 * I.rate * m12 * I.m12 / 12) + fl(pay * I.rate * m20 * I.m20 / 12);
+    if (s.join < I.from12) warn.push("2011년 이전 근무분은 한도 계산식 밖이라(소득세법 제22조 ③ 괄호 — 2011.12.31.에 퇴직했다고 볼 때의 퇴직금을 뺌) 넣지 않았습니다 — 그 몫은 따로 계산하세요.");
+    const cm = months(s.join, last, false),
+      corpY = cm / 12;
+    const ruleAmt = s.rule ? fl(pay / 12 * corpY * Math.max(0, +s.mult || 0)) : 0;
+    const corpLim = s.rule ? ruleAmt : fl(pay * P.corp.rate * corpY),
+      R = blank(s.amt) ? corpLim : num(s.amt);
+    if (!R) return {
+      err: s.rule ? "정관 지급배수나 받을 퇴직금을 넣으세요." : "근속연수가 1개월이 안 돼 기준 금액이 0원입니다 — 받을 퇴직금을 넣으세요.",
+      warn,
+      cols: []
+    };
+    const noDed = Math.max(0, R - corpLim),
+      wageX = Math.max(0, R - itLim),
+      retInc = R - wageX;
+    const y = +last.slice(0, 4);
+    if (y < TAXCALC_PAYDIV.from) return {
+      err: `${TAXCALC_PAYDIV.from}년부터 계산합니다(재직 마지막 날 ${last} — 그 전 사업연도는 법인세율이 다름).`,
+      warn,
+      cols: []
+    };
+    const o = {
+      y,
+      profit,
+      fam: Math.max(1, num(s.fam) || 1),
+      small: !!s.small,
+      g: TAXCALC.payDivG(y).g
+    };
+    const D = num(s.div),
+      b0 = TAXCALC.payDivOne(pay, D, o),
+      rt = TAXCALC.retire({
+        start: s.join,
+        last,
+        over: retInc
+      });
+    if (!rt || rt.tax === null) return {
+      err: rt && rt.warn[0] || "퇴직소득세를 계산하지 못했습니다.",
+      warn,
+      cols: []
+    };
+    const c1 = TAXCALC.corpTax(Math.max(0, b0.corpBase - (R - noDed)), o.small),
+      dCorp = c1.tax + c1.local - b0.corpTax - b0.corpLocal;
+    const Qd = TAXCALC_PAYDIV,
+      taxAt = add => {
+        if (b0.sep) return TAXCALC.incTax(b0.t.base + add);
+        const gen = TAXCALC.incTax(Math.max(0, b0.t.base + add - Qd.fin)) + fl(Qd.fin * Qd.wh / 100),
+          cmp = b0.wh + TAXCALC.incTax(Math.max(0, b0.wInc - b0.t.ded + add));
+        return Math.max(gen, cmp) - Math.min(b0.G, Math.max(0, gen - cmp));
+      };
+    const xTax = wageX ? taxAt(wageX) - taxAt(0) : 0,
+      xLocal = fl(xTax / 10);
+    const pers = rt.tax + rt.local + xTax + xLocal;
+    const colA = {
+      name: "퇴직금으로",
+      dCorp,
+      dIns: 0,
+      dItx: rt.tax + xTax,
+      dLocal: rt.local + xLocal,
+      dHi: 0,
+      burden: dCorp + pers,
+      dNet: R - pers,
+      dKeep: -R - dCorp
+    };
+    const mk = (name, r) => ({
+      name,
+      dCorp: r.corpTax + r.corpLocal - b0.corpTax - b0.corpLocal,
+      dIns: r.insW + r.insB - b0.insW - b0.insB,
+      dItx: r.itx - b0.itx,
+      dLocal: r.local - b0.local,
+      dHi: r.hiX - b0.hiX,
+      burden: r.burden - b0.burden,
+      dNet: r.net - b0.net,
+      dKeep: r.keep - b0.keep
+    });
+    const bonus = TAXCALC.payDivOne(pay + R, D, o),
+      divR = TAXCALC.payDivOne(pay, D + R, o);
+    const cols = [colA, mk("상여(급여)로", bonus), mk("배당으로", divR)],
+      low = cols.reduce((a, c, i) => c.burden < cols[a].burden ? i : a, 0);
+    if (noDed) warn.push(`받을 퇴직금이 법인 손금 한도 ${won(corpLim)}원을 ${won(noDed)}원 넘습니다 — 넘는 금액은 법인 비용이 안 됩니다(법인세법 시행령 제44조 ④).`);
+    if (wageX) warn.push(`임원 퇴직소득 한도 ${won(itLim)}원을 넘는 ${won(wageX)}원은 근로소득으로 봅니다(소득세법 제22조 ③) — 그 해 근로소득 과세표준에 더해 어림했습니다(근로소득공제·세액공제 변화는 뺌).`);
+    if (divR.keep < 0) warn.push("배당으로 받는 칸은 그 해 세후 이익보다 배당이 큽니다 — 쌓인 이익잉여금(배당가능이익)이 있어야 합니다.");
+    b0.warn.concat(rt.warn).forEach(w => warn.push(w));
+    return {
+      y,
+      R,
+      cm,
+      corpY,
+      years: rt.years,
+      m12,
+      m20,
+      pay19,
+      ruleAmt,
+      corpLim,
+      itLim,
+      noDed,
+      wageX,
+      retInc,
+      rt,
+      b0,
+      cols,
+      low,
+      warn: TAXCALC.payDivTidy(warn)
+    };
+  },
+  payDivFamily(s) {
+    const num = v => Math.max(0, Math.floor(+v || 0)),
+      fl = x => Math.floor(x + 1e-6),
+      warn = [];
+    const y = parseInt(s.y, 10) || TAXCALC_PAYDIV.from,
+      total = num(s.total),
+      ps = (s.people || []).filter(p => (+p.pct || 0) > 0 || num(p.recv) > 0);
+    if (!total || !ps.length) return {
+      err: "배당 총액과 주주마다 지분율을 넣으면 계산합니다.",
+      warn,
+      people: []
+    };
+    if (y < TAXCALC_PAYDIV.from) return {
+      err: `${TAXCALC_PAYDIV.from}년부터 계산합니다(그 전은 배당가산율이 다름).`,
+      warn,
+      people: []
+    };
+    const o = {
+      y,
+      profit: 1e15,
+      fam: 1,
+      small: false,
+      g: TAXCALC.payDivG(y).g
+    };
+    const add = (sal, D) => {
+      const a = TAXCALC.payDivOne(sal, D, o),
+        b = TAXCALC.payDivOne(sal, 0, o);
+      return {
+        sep: a.sep,
+        itx: a.itx - b.itx,
+        local: a.local - b.local,
+        hiX: a.hiX - b.hiX,
+        sum: a.itx + a.local + a.hiX - b.itx - b.local - b.hiX
+      };
+    };
+    const pctSum = ps.reduce((a, p) => a + (+p.pct || 0), 0);
+    if (Math.abs(pctSum - 100) > 0.001) warn.push(`지분율 합계가 ${Math.round(pctSum * 100) / 100}%입니다 — 100%가 되게 넣으세요(지분대로 몫 = 배당 총액 × 지분율).`);
+    const REL = {
+      spouse: "spouse",
+      child: "parent",
+      parent: "desc",
+      kin: "kin",
+      other: "other"
+    };
+    const people = ps.map(p => {
+      const fair = fl(total * (+p.pct || 0) / 100),
+        D = p.recv === "" || p.recv === undefined || p.recv === null ? fair : num(p.recv);
+      const t = add(num(p.sal), D),
+        over = p.rel !== "ceo" ? Math.max(0, D - fair) : 0;
+      let gift = null;
+      if (over) {
+        const val = fl(over - (D ? t.itx * over / D : 0)),
+          g = TAXCALC.gift({
+            giftDate: `${y}-12-31`,
+            rel: REL[p.rel] || "other",
+            minor: !!p.minor,
+            value: val
+          });
+        gift = {
+          val,
+          tax: g.err ? null : g.pay
+        };
+      }
+      return {
+        ...p,
+        fair,
+        D,
+        over,
+        gift,
+        ...t
+      };
+    });
+    const recvSum = people.reduce((a, p) => a + p.D, 0),
+      ceo = ps.find(p => p.rel === "ceo");
+    if (ps.some(p => !(p.recv === "" || p.recv === undefined || p.recv === null)) && recvSum !== total) warn.push(`사람마다 받을 배당 합계 ${won(recvSum)}원이 배당 총액 ${won(total)}원과 다릅니다.`);
+    if (!ceo) warn.push("대표 줄이 없습니다 — '대표 혼자' 비교와 초과배당 판단은 대표(최대주주)를 기준으로 합니다.");
+    if (people.some(p => p.over)) warn.push("지분과 다르게 받는 가족이 있습니다 — 초과배당금액에 증여세가 붙을 수 있습니다(상증법 제41조의2). 지분과 다른 배당이 상법상 가능한지는 따로 검토하세요.");
+    if (people.some(p => p.D > 0 && !num(p.sal))) warn.push("급여가 없는 가족은 직장가입자 소득월액보험료 대신 지역가입자·피부양자 건강보험료가 달라질 수 있습니다 — 이 계산에는 넣지 않았습니다.");
+    const famSum = people.reduce((a, p) => a + p.sum, 0),
+      solo = add(ceo ? num(ceo.sal) : 0, total).sum;
+    const giftSum = people.reduce((a, p) => a + (p.gift && p.gift.tax ? p.gift.tax : 0), 0);
+    return {
+      y,
+      total,
+      people,
+      famSum,
+      solo,
+      save: solo - famSum,
+      giftSum,
+      warn: [...new Set(warn)]
     };
   },
   acqTax(s) {
@@ -6348,7 +6712,7 @@ const PAYDIV_INIT = {
   fam: 1,
   small: false
 };
-function PayDivCalc() {
+function PayDivOneYear() {
   const [s, setS] = useState(PAYDIV_INIT);
   const up = k => v => setS(o => ({
     ...o,
@@ -6523,6 +6887,624 @@ function PayDivCalc() {
   }, "\uBC95\uC778\uC138\uC728 2\uC5B5 \uC6D0 \uC774\uD558 10% \xB7 200\uC5B5 \uC6D0 \uC774\uD558 20% \xB7 3\uCC9C\uC5B5 \uC6D0 \uC774\uD558 22% \xB7 \uCD08\uACFC 25%(\uBC95\uC778\uC138\uBC95 \uC81C55\uC870 \u2460 \u2014 2026.1.1. \uC774\uD6C4 \uAC1C\uC2DC \uC0AC\uC5C5\uC5F0\uB3C4), \uBC95\uC778\uC9C0\uBC29\uC18C\uB4DD\uC138\uB294 \uADF8 10\uBD84\uC758 1(\uC9C0\uBC29\uC138\uBC95 \uC81C103\uC870\uC75820). \uBC30\uB2F9 \uC6D0\uCC9C\uC9D5\uC218 14%(\uC18C\uB4DD\uC138\uBC95 \uC81C129\uC870 \u2460 2\uD638), \uC885\uD569\uACFC\uC138\uAE30\uC900\uAE08\uC561 2\uCC9C\uB9CC \uC6D0(\uC81C14\uC870 \u2462 6\uD638), \uBC30\uB2F9\uAC00\uC0B0\uC728 2026\uB144 \uC9C0\uAE09\uBD84 10% \xB7 2027\uB144\uBD80\uD130 11%(\uC81C17\uC870 \u2462, 2025.12.23. \uAC1C\uC815 \uBD80\uCE59 \uC81C14\uC870), \uBC30\uB2F9\uC138\uC561\uACF5\uC81C(\uC81C56\uC870), \uC138\uC561 \uACC4\uC0B0 \uD2B9\uB840(\uC81C62\uC870), \uADFC\uB85C\uC18C\uB4DD\uACF5\uC81C(\uC81C47\uC870)\xB7\uC138\uC728(\uC81C55\uC870)\xB7\uADFC\uB85C\uC18C\uB4DD\uC138\uC561\uACF5\uC81C(\uC81C59\uC870)\xB7\uD45C\uC900\uC138\uC561\uACF5\uC81C 13\uB9CC/7\uB9CC \uC6D0(\uC81C59\uC870\uC7584 \u2468). \uAC1C\uC778\uC9C0\uBC29\uC18C\uB4DD\uC138 = \uC18C\uB4DD\uC138\uC758 10%(\uC9C0\uBC29\uC138\uBC95 \uC81C92\uC870\xB7\uC81C103\uC870\uC75813, \uC9C0\uBC29\uC138\uD2B9\uB840\uC81C\uD55C\uBC95 \uC81C167\uC870\uC7582). \uC18C\uB4DD\uC6D4\uC561\uBCF4\uD5D8\uB8CC = (\uAC00\uC0B0\uC561\uC744 \uB354\uD55C \uBC30\uB2F9\uC18C\uB4DD\uAE08\uC561 \u2212 2\uCC9C\uB9CC \uC6D0) \xF7 12 \xD7 \uAC74\uAC15\uBCF4\uD5D8\uB8CC\uC728 + \uC7A5\uAE30\uC694\uC591, \uBCF8\uC778 \uBD80\uB2F4(\uAD6D\uBBFC\uAC74\uAC15\uBCF4\uD5D8\uBC95 \uC81C71\uC870\xB7\uC81C76\uC870 \u2461, \uC2DC\uD589\uB839 \uC81C41\uC870 \u2463, \uC2DC\uD589\uADDC\uCE59 \uC81C44\uC870). \uC138\uC728\xB7\uC694\uC728\uC740 \uAC1C\uC815\uB420 \uC218 \uC788\uC2B5\uB2C8\uB2E4."), React.createElement(NoteItem, {
     t: "\uBC18\uC601\uD558\uC9C0 \uC54A\uC740 \uAC83"
   }, "\uB300\uD45C\uC774\uC0AC\uB294 \uADFC\uB85C\uC790\uAC00 \uC544\uB2C8\uB77C\uACE0 \uBCF4\uC544 \uACE0\uC6A9\xB7\uC0B0\uC7AC\uBCF4\uD5D8\uC744 \uBE8C(\uADFC\uB85C\uC790\uC778 \uC784\uC6D0\uC774\uBA74 \uB354 \uB098\uC634) \xB7 \uAE09\uC5EC 0\uC6D0\uC77C \uB54C \uC9C0\uC5ED\uAC00\uC785\uC790 \uAC74\uAC15\uBCF4\uD5D8\uB8CC\xB7\uAD6D\uBBFC\uC5F0\uAE08 \xB7 \uC18C\uB4DD\uC6D4\uC561\uBCF4\uD5D8\uB8CC \uC0C1\uD55C \xB7 \uBE44\uACFC\uC138 \uAE09\uC5EC(\uC2DD\uB300 \uB4F1)\xB7\uC0C1\uC5EC\xB7\uD1F4\uC9C1\uAE08 \xB7 \uB2E4\uB978 \uC885\uD569\uC18C\uB4DD\xB7\uB2E4\uB978 \uAE08\uC735\uC18C\uB4DD \xB7 \uC790\uB140\xB7\uC5F0\uAE08\xB7\uC758\uB8CC\uBE44 \uB4F1 \uADF8 \uBC16\uC758 \uACF5\uC81C \xB7 \uC784\uC6D0 \uBCF4\uC218 \uD55C\uB3C4(\uC815\uAD00\xB7\uC8FC\uC8FC\uCD1D\uD68C)\uC640 \uACFC\uB2E4 \uBCF4\uC218 \uC190\uAE08\uBD88\uC0B0\uC785 \xB7 \uC774\uC775\uC900\uBE44\uAE08 \uC801\uB9BD\xB7\uBC30\uB2F9\uAC00\uB2A5\uC774\uC775 \uD310\uB2E8 \xB7 \uB2E4\uB978 \uC8FC\uC8FC \uBAAB \uBC30\uB2F9(\uC9C0\uBD84\uC728) \xB7 \uBC95\uC778\uC138 \uAC10\uBA74\xB7\uCD5C\uC800\uD55C\uC138\xB7\uC774\uC6D4\uACB0\uC190\uAE08\xB7\uD1A0\uC9C0\uB4F1 \uC591\uB3C4\uC18C\uB4DD \xB7 \uC870\uC138\uD2B9\uB840\uC81C\uD55C\uBC95 \uC81C104\uC870\uC75827 \uBC30\uB2F9\uC18C\uB4DD \uD2B9\uB840 \xB7 \uADFC\uB85C\uC18C\uB4DD\uC138\uC561\uACF5\uC81C\uB294 \uC0B0\uCD9C\uC138\uC561\uC744 \uC18C\uB4DD\uAE08\uC561 \uBE44\uC728\uB85C \uB098\uB208 \uC2E4\uBB34 \uC0B0\uC2DD.")));
+}
+function PayDivCalc() {
+  const [mode, setMode] = useState("one");
+  const M = [["one", "한 해 비교"], ["plan", "여러 해 계획"], ["ret", "퇴직금까지"], ["fam", "가족 주주"]];
+  return React.createElement(React.Fragment, null, React.createElement("div", {
+    style: {
+      display: "flex",
+      gap: 6,
+      flexWrap: "wrap",
+      marginBottom: 10
+    }
+  }, M.map(([k, t]) => React.createElement("button", {
+    key: k,
+    type: "button",
+    style: tBtn(mode === k),
+    onClick: () => setMode(k)
+  }, t))), React.createElement("div", {
+    hidden: mode !== "one"
+  }, React.createElement(PayDivOneYear, null)), React.createElement("div", {
+    hidden: mode !== "plan"
+  }, React.createElement(PayDivPlanCalc, null)), React.createElement("div", {
+    hidden: mode !== "ret"
+  }, React.createElement(PayDivRetireCalc, null)), React.createElement("div", {
+    hidden: mode !== "fam"
+  }, React.createElement(PayDivFamilyCalc, null)));
+}
+const pdNum = {
+    ...calcTd,
+    textAlign: "right",
+    whiteSpace: "nowrap"
+  },
+  pdHead = {
+    ...calcTd,
+    textAlign: "right",
+    fontWeight: 600,
+    color: C.ink,
+    whiteSpace: "nowrap"
+  };
+const pdYearSel = (v, set) => React.createElement("select", {
+  value: v,
+  onChange: e => set(+e.target.value),
+  style: {
+    ...tInput,
+    width: "100%"
+  }
+}, [2026, 2027, 2028, 2029, 2030].map(y => React.createElement("option", {
+  key: y,
+  value: y
+}, y, "\uB144")));
+const PdBig = ({
+  t,
+  v,
+  on,
+  sub
+}) => React.createElement("div", {
+  style: {
+    flex: "1 1 160px",
+    minWidth: 0,
+    background: on ? C.soft : "transparent",
+    borderRadius: 12,
+    padding: "10px 12px"
+  }
+}, React.createElement("div", {
+  style: {
+    fontSize: 12,
+    color: C.sub
+  }
+}, t, on ? " ✓" : ""), React.createElement("div", {
+  style: {
+    fontSize: 18,
+    fontWeight: 700,
+    color: on ? C.accent : C.ink
+  }
+}, won(v), "\uC6D0"), sub && React.createElement("div", {
+  style: {
+    fontSize: 11,
+    color: C.sub
+  }
+}, sub));
+const PDPLAN_INIT = {
+  y: 2026,
+  n: 5,
+  profit: 0,
+  amt: 0,
+  saved: 0,
+  fam: 1,
+  small: false
+};
+function PayDivPlanCalc() {
+  const [s, setS] = useState(PDPLAN_INIT);
+  const up = k => v => setS(o => ({
+    ...o,
+    [k]: v
+  }));
+  const r = TAXCALC.payDivPlan(s),
+    box = calcNoteBox,
+    ways = r.tot ? [["해마다 나눠 받기", r.tot.split], ["배당을 마지막 해에 몰아 받기", r.tot.lump], ["전부 급여로", r.tot.wage]] : [];
+  const lowW = ways.reduce((a, w, i) => w[1] < ways[a][1] ? i : a, 0);
+  return React.createElement(Card, null, React.createElement(CardTitle, {
+    right: "\uBC95\uC778\uC138\uBC95 \uC81C55\uC870 \xB7 \uC18C\uB4DD\uC138\uBC95 \uC81C14\uC870\xB7\uC81C17\uC870\xB7\uC81C62\uC870"
+  }, "\uC5EC\uB7EC \uD574 \uACC4\uD68D \u2014 \uBC30\uB2F9\uC744 \uB098\uB220 \uBC1B\uAE30 vs \uBAB0\uC544 \uBC1B\uAE30"), React.createElement("style", null, ".pd-grid input:not([type=checkbox]), .pd-grid select { box-sizing: border-box; }"), React.createElement("div", {
+    className: "pd-grid",
+    style: calcGrid
+  }, React.createElement(CalcField, {
+    label: "\uC2DC\uC791 \uC5F0\uB3C4",
+    hint: "\uCCAB \uC0AC\uC5C5\uC5F0\uB3C4(1~12\uC6D4) \u2014 \uBC30\uB2F9\uAC00\uC0B0\uC728 2026\uB144 10% \xB7 2027\uB144\uBD80\uD130 11%"
+  }, pdYearSel(s.y, up("y"))), React.createElement(CalcField, {
+    label: "\uAE30\uAC04(\uB144)",
+    hint: "1~10\uB144"
+  }, React.createElement(CountIn, {
+    v: s.n,
+    set: up("n"),
+    max: 10
+  })), React.createElement(CalcField, {
+    label: "\uD574\uB9C8\uB2E4 \uBC95\uC778 \uC774\uC775(\uB300\uD45C \uBCF4\uC218 \uBE7C\uAE30 \uC804)",
+    hint: "\uD574\uB9C8\uB2E4 \uAC19\uB2E4\uACE0 \uBD04 \u2014 \uB300\uD45C \uAE09\uC5EC\xB7\uBCF4\uD5D8\uB8CC\uB97C \uB123\uAE30 \uC804 \uACFC\uC138\uD45C\uC900"
+  }, React.createElement(MoneyIn, {
+    v: s.profit,
+    set: up("profit")
+  })), React.createElement(CalcField, {
+    label: "\uD574\uB9C8\uB2E4 \uB300\uD45C\uAC00 \uAC00\uC838\uAC08 \uAE08\uC561",
+    hint: "\uC138 \uBC29\uBC95 \uBAA8\uB450 \uAE30\uAC04 \uB3D9\uC548 \uBC1B\uB294 \uB3C8 \uD569\uACC4\uB294 \uAC19\uC74C"
+  }, React.createElement(MoneyIn, {
+    v: s.amt,
+    set: up("amt")
+  })), React.createElement(CalcField, {
+    label: "\uC2DC\uC791\uD560 \uB54C \uC313\uC778 \uC774\uC775\uC789\uC5EC\uAE08",
+    hint: "\uBC30\uB2F9\uD560 \uC218 \uC788\uB294 \uB3C8(\uBC30\uB2F9\uAC00\uB2A5\uC774\uC775) \u2014 \uD574\uB9C8\uB2E4 \uB0A8\uB294 \uB3C8\uC744 \uB354\uD574 \uBD04"
+  }, React.createElement(MoneyIn, {
+    v: s.saved,
+    set: up("saved")
+  })), React.createElement(CalcField, {
+    label: "\uAE30\uBCF8\uACF5\uC81C \uC778\uC6D0(\uBCF8\uC778 \uD3EC\uD568)",
+    hint: "1\uBA85\uB2F9 150\uB9CC \uC6D0(\uC18C\uB4DD\uC138\uBC95 \uC81C50\uC870)"
+  }, React.createElement(CountIn, {
+    v: s.fam,
+    set: up("fam"),
+    max: 20
+  })), React.createElement("div", {
+    style: {
+      minWidth: 0
+    }
+  }, React.createElement(CheckIn, {
+    on: s.small,
+    set: up("small"),
+    label: "\uBD80\uB3D9\uC0B0\uC784\uB300\uC5C5 \uC8FC\uC5C5 \uB4F1 \uC18C\uADDC\uBAA8 \uBC95\uC778"
+  }), React.createElement("div", {
+    style: {
+      fontSize: 11,
+      color: C.sub
+    }
+  }, "\uBC95\uC778\uC138\uBC95 \uC81C60\uC870\uC7582 \u2460 1\uD638 \u2014 2\uC5B5 \uC6D0 \uC774\uD558\uC5D0\uB3C4 20%"))), r.err && box(C.sub, C.soft, r.err), (r.warn || []).map(w => React.createElement(React.Fragment, {
+    key: w
+  }, box("#B45309", "#FFF8E6", w))), !r.err && React.createElement(React.Fragment, null, React.createElement("div", {
+    style: {
+      display: "flex",
+      gap: 8,
+      flexWrap: "wrap",
+      marginTop: 14
+    }
+  }, ways.map(([t, v], i) => React.createElement(PdBig, {
+    key: t,
+    t: `${r.n}년 세금·보험료 합계 — ${t}`,
+    v: v,
+    on: i === lowW
+  }))), box(C.accent, C.soft, React.createElement(React.Fragment, null, "\uD574\uB9C8\uB2E4 \uB098\uB220 \uBC1B\uC73C\uBA74 \uB9C8\uC9C0\uB9C9 \uD574\uC5D0 \uBAB0\uC544 \uBC1B\uC744 \uB54C\uBCF4\uB2E4 ", React.createElement("b", null, won(r.save), "\uC6D0"), r.save >= 0 ? " 적습니다" : " 많습니다", " \xB7 \uC804\uBD80 \uAE09\uC5EC\uB85C \uBC1B\uC744 \uB54C\uBCF4\uB2E4 ", React.createElement("b", null, won(r.saveWage), "\uC6D0"), r.saveWage >= 0 ? " 적습니다" : " 많습니다", " (\uAE30\uAC04 \uB3D9\uC548 \uBC30\uB2F9 \uD569\uACC4 ", won(r.dSum), "\uC6D0)")), React.createElement("div", {
+    style: {
+      overflowX: "auto"
+    }
+  }, React.createElement("table", {
+    style: {
+      width: "100%",
+      borderCollapse: "collapse",
+      marginTop: 10,
+      fontSize: 13
+    }
+  }, React.createElement("thead", null, React.createElement("tr", null, ["연도", "급여", "배당", "세금·보험료(나눠 받기)", "법인에 남는 금액", "쌓인 이익잉여금", "몰아 받기면", "전부 급여면"].map((h, i) => React.createElement("th", {
+    key: h,
+    style: {
+      ...pdHead,
+      textAlign: i ? "right" : "left"
+    }
+  }, h)))), React.createElement("tbody", null, r.rows.map(x => React.createElement("tr", {
+    key: x.y
+  }, React.createElement("td", {
+    style: {
+      ...calcTd,
+      fontWeight: 600,
+      whiteSpace: "nowrap"
+    }
+  }, x.y, "\uB144", React.createElement("span", {
+    style: {
+      fontSize: 11,
+      color: C.sub
+    }
+  }, " \xB7 \uAC00\uC0B0 ", x.g, "%")), React.createElement("td", {
+    style: pdNum
+  }, won(x.S)), React.createElement("td", {
+    style: pdNum
+  }, won(x.D), x.D ? x.sep ? " · 분리" : " · 종합" : ""), React.createElement("td", {
+    style: {
+      ...pdNum,
+      fontWeight: 600
+    }
+  }, won(x.burden)), React.createElement("td", {
+    style: pdNum
+  }, wonSign(x.keep)), React.createElement("td", {
+    style: {
+      ...pdNum,
+      color: x.acc < 0 ? "#B45309" : C.ink
+    }
+  }, wonSign(x.acc)), React.createElement("td", {
+    style: pdNum
+  }, won(x.lump)), React.createElement("td", {
+    style: pdNum
+  }, won(x.wage)))))))), React.createElement(NoteGrid, null, React.createElement(NoteItem, {
+    t: "\uACC4\uC0B0 \uBC29\uBC95"
+  }, "\uC138 \uBC29\uBC95 \uBAA8\uB450 \uAE30\uAC04 \uB3D9\uC548 \uB300\uD45C\uAC00 \uBC1B\uB294 \uB3C8(\uAE09\uC5EC + \uBC30\uB2F9 \uD569\uACC4)\uC740 \uAC19\uC2B5\uB2C8\uB2E4. \u2460 \uD574\uB9C8\uB2E4 \uB098\uB220 \uBC1B\uAE30 = \uD574\uB9C8\uB2E4 '\uD55C \uD574 \uBE44\uAD50'\uC758 \uD569\uACC4\uAC00 \uAC00\uC7A5 \uC801\uC740 \uC870\uD569. \u2461 \uBAB0\uC544 \uBC1B\uAE30 = \uAE09\uC5EC\uB294 \u2460\uACFC \uAC19\uACE0 \u2460\uC758 \uBC30\uB2F9\uC744 \uBAA8\uB450 \uB9C8\uC9C0\uB9C9 \uD574\uC5D0. \u2462 \uC804\uBD80 \uAE09\uC5EC = \uD574\uB9C8\uB2E4 \uAC00\uC838\uAC08 \uAE08\uC561\uC744 \uBAA8\uB450 \uAE09\uC5EC\uB85C. \uBC30\uB2F9 2\uCC9C\uB9CC \uC6D0 \uBD84\uB9AC\uACFC\uC138 \uD55C\uB3C4(\uC18C\uB4DD\uC138\uBC95 \uC81C14\uC870 \u2462 6\uD638)\uB294 \uD574\uB9C8\uB2E4 \uB530\uB85C \uC4F0\uBBC0\uB85C \uB098\uB220 \uBC1B\uC744\uC218\uB85D \uC720\uB9AC\uD574\uC9C0\uB294\uC9C0\uB97C \uBD05\uB2C8\uB2E4. \uC313\uC778 \uC774\uC775\uC789\uC5EC\uAE08 = \uC2DC\uC791\uD560 \uB54C \uAE08\uC561 + \uD574\uB9C8\uB2E4 \uBC95\uC778\uC5D0 \uB0A8\uB294 \uAE08\uC561."), React.createElement(NoteItem, {
+    t: "\uACC4\uC0B0 \uAE30\uC900"
+  }, "'\uD55C \uD574 \uBE44\uAD50'\uC640 \uAC19\uC740 \uACC4\uC0B0(\uBC95\uC778\uC138\uBC95 \uC81C55\uC870, \uC18C\uB4DD\uC138\uBC95 \uC81C14\uC870\xB7\uC81C17\uC870\xB7\uC81C56\uC870\xB7\uC81C62\uC870, 4\uB300\uBCF4\uD5D8\xB7\uC18C\uB4DD\uC6D4\uC561\uBCF4\uD5D8\uB8CC)\uC744 \uD574\uB9C8\uB2E4 \uADF8 \uD574 \uBC30\uB2F9\uAC00\uC0B0\uC728(2026\uB144 10% \xB7 2027\uB144\uBD80\uD130 11%)\uB85C. \uD45C\uC5D0 \uC5C6\uB294 \uB4A4 \uC5F0\uB3C4\uB294 \uC9C0\uAE08 \uC138\uC728\xB7\uC694\uC728\uC774 \uADF8\uB300\uB85C\uB77C\uACE0 \uBD05\uB2C8\uB2E4 \u2014 \uC138\uC728\xB7\uC694\uC728\xB7\uAE30\uC900\uAE08\uC561\uC740 \uAC1C\uC815\uB420 \uC218 \uC788\uC2B5\uB2C8\uB2E4."), React.createElement(NoteItem, {
+    t: "\uBC18\uC601\uD558\uC9C0 \uC54A\uC740 \uAC83"
+  }, "\uD574\uB9C8\uB2E4 \uC774\uC775\uC774 \uB2EC\uB77C\uC9C0\uB294 \uAC83 \xB7 \uB3C8\uC758 \uC2DC\uAC04\uAC00\uCE58(\uC774\uC790) \xB7 \uC774\uC775\uC900\uBE44\uAE08 \xB7 \uBC95\uC778\uC138 \uC774\uC6D4\uACB0\uC190\uAE08\xB7\uAC10\uBA74 \xB7 \uB300\uD45C\uC758 \uB2E4\uB978 \uC18C\uB4DD \xB7 4\uB300\uBCF4\uD5D8 \uC694\uC728\uC758 \uC55E\uB0A0 \uBCC0\uD654. '\uD55C \uD574 \uBE44\uAD50'\uC758 '\uBC18\uC601\uD558\uC9C0 \uC54A\uC740 \uAC83'\uB3C4 \uAC19\uC2B5\uB2C8\uB2E4.")));
+}
+const PDRET_INIT = {
+  join: "",
+  out: "",
+  pay: 0,
+  pay19: "",
+  rule: false,
+  mult: 2,
+  amt: "",
+  profit: 0,
+  div: 0,
+  fam: 1,
+  small: false
+};
+function PayDivRetireCalc() {
+  const [s, setS] = useState(PDRET_INIT);
+  const up = k => v => setS(o => ({
+    ...o,
+    [k]: v
+  }));
+  const r = TAXCALC.payDivRetire(s),
+    box = calcNoteBox;
+  const L = [["법인세·법인지방소득세", "dCorp"], ["4대보험(법인 + 대표)", "dIns"], ["소득세(퇴직·근로·배당)", "dItx"], ["개인지방소득세", "dLocal"], ["건강보험 소득월액보험료", "dHi"]];
+  const date = k => React.createElement("input", {
+    type: "date",
+    value: s[k],
+    onChange: e => up(k)(e.target.value),
+    style: {
+      ...tInput,
+      width: "100%"
+    }
+  });
+  return React.createElement(Card, null, React.createElement(CardTitle, {
+    right: "\uC18C\uB4DD\uC138\uBC95 \uC81C22\uC870\xB7\uC81C48\uC870 \xB7 \uBC95\uC778\uC138\uBC95 \uC2DC\uD589\uB839 \uC81C44\uC870"
+  }, "\uD1F4\uC9C1\uAE08\uAE4C\uC9C0 \u2014 \uAC19\uC740 \uB3C8\uC744 \uD1F4\uC9C1\uAE08\xB7\uC0C1\uC5EC\xB7\uBC30\uB2F9\uC73C\uB85C \uBC1B\uC744 \uB54C"), React.createElement("style", null, ".pd-grid input:not([type=checkbox]), .pd-grid select { box-sizing: border-box; }"), React.createElement("div", {
+    className: "pd-grid",
+    style: calcGrid
+  }, React.createElement(CalcField, {
+    label: "\uC784\uC6D0\uC73C\uB85C \uB4E4\uC5B4\uC628 \uB0A0",
+    hint: "\uC785\uC0AC\uC77C(\uC784\uC6D0 \uCDE8\uC784\uC77C). 2011\uB144 \uC774\uC804\uC774\uBA74 \uADF8 \uBAAB\uC740 \uB530\uB85C \uACC4\uC0B0"
+  }, date("join")), React.createElement(CalcField, {
+    label: "\uD1F4\uC9C1\uC77C",
+    hint: "\uD1F4\uC9C1\uD558\uB294 \uB0A0(\uC7AC\uC9C1 \uB9C8\uC9C0\uB9C9 \uB0A0 \uB2E4\uC74C \uB0A0)"
+  }, date("out")), React.createElement(CalcField, {
+    label: "\uD1F4\uC9C1 \uC804 1\uB144 \uCD1D\uAE09\uC5EC",
+    hint: "\uBD09\uAE09\xB7\uC0C1\uC5EC(\uBE44\uACFC\uC138 \uBE8C) \u2014 \uD1F4\uC9C1 \uC804 3\uB144 \uC5F0\uD3C9\uADE0\uB3C4 \uAC19\uB2E4\uACE0 \uBD04"
+  }, React.createElement(MoneyIn, {
+    v: s.pay,
+    set: up("pay")
+  })), React.createElement(CalcField, {
+    label: "2019\uB144\uAE4C\uC9C0 3\uB144 \uC5F0\uD3C9\uADE0 \uCD1D\uAE09\uC5EC",
+    hint: "2012~2019\uB144 \uADFC\uBB34\uAC00 \uC788\uC744 \uB54C\uB9CC \u2014 \uBE44\uC6B0\uBA74 \uC704 \uAE08\uC561"
+  }, React.createElement(AutoMoneyIn, {
+    v: s.pay19,
+    set: up("pay19"),
+    auto: s.pay || 0
+  })), React.createElement("div", {
+    style: {
+      minWidth: 0
+    }
+  }, React.createElement(CheckIn, {
+    on: s.rule,
+    set: up("rule"),
+    label: "\uC815\uAD00\uC5D0 \uC784\uC6D0 \uD1F4\uC9C1\uAE08 \uADDC\uC815\uC774 \uC788\uC74C"
+  }), React.createElement("div", {
+    style: {
+      fontSize: 11,
+      color: C.sub
+    }
+  }, "\uC5C6\uC73C\uBA74 \uC190\uAE08 \uD55C\uB3C4 = \uD1F4\uC9C1 \uC804 1\uB144 \uCD1D\uAE09\uC5EC \xD7 1/10 \xD7 \uADFC\uC18D\uC5F0\uC218")), s.rule && React.createElement(CalcField, {
+    label: "\uC815\uAD00 \uC9C0\uAE09\uBC30\uC218",
+    hint: "\uC6D4\uD3C9\uADE0 \uAE09\uC5EC \xD7 \uADFC\uC18D\uC5F0\uC218 \xD7 \uBC30\uC218"
+  }, React.createElement("input", {
+    type: "number",
+    min: "0",
+    step: "0.5",
+    value: s.mult,
+    onChange: e => up("mult")(e.target.value),
+    style: {
+      ...tInput,
+      width: "100%",
+      textAlign: "right"
+    }
+  })), React.createElement(CalcField, {
+    label: "\uBC1B\uC744 \uD1F4\uC9C1\uAE08",
+    hint: "\uBE44\uC6B0\uBA74 \uAE30\uC900 \uAE08\uC561(\uC815\uAD00 \uAE08\uC561 \uB610\uB294 \uC190\uAE08 \uD55C\uB3C4)"
+  }, React.createElement(AutoMoneyIn, {
+    v: s.amt,
+    set: up("amt"),
+    auto: r.corpLim || 0
+  })), React.createElement(CalcField, {
+    label: "\uD1F4\uC9C1\uD558\uB294 \uD574 \uBC95\uC778 \uC774\uC775(\uB300\uD45C \uBCF4\uC218 \uBE7C\uAE30 \uC804)",
+    hint: "\uADF8 \uD574 \uB300\uD45C \uAE09\uC5EC\xB7\uBCF4\uD5D8\uB8CC\xB7\uD1F4\uC9C1\uAE08\uC744 \uB123\uAE30 \uC804 \uACFC\uC138\uD45C\uC900"
+  }, React.createElement(MoneyIn, {
+    v: s.profit,
+    set: up("profit")
+  })), React.createElement(CalcField, {
+    label: "\uADF8 \uD574 \uBC30\uB2F9",
+    hint: "\uD1F4\uC9C1\uAE08\uACFC \uB530\uB85C \uBC1B\uB294 \uBC30\uB2F9(\uC5F0)"
+  }, React.createElement(MoneyIn, {
+    v: s.div,
+    set: up("div")
+  })), React.createElement(CalcField, {
+    label: "\uAE30\uBCF8\uACF5\uC81C \uC778\uC6D0(\uBCF8\uC778 \uD3EC\uD568)",
+    hint: "1\uBA85\uB2F9 150\uB9CC \uC6D0"
+  }, React.createElement(CountIn, {
+    v: s.fam,
+    set: up("fam"),
+    max: 20
+  })), React.createElement("div", {
+    style: {
+      minWidth: 0
+    }
+  }, React.createElement(CheckIn, {
+    on: s.small,
+    set: up("small"),
+    label: "\uBD80\uB3D9\uC0B0\uC784\uB300\uC5C5 \uC8FC\uC5C5 \uB4F1 \uC18C\uADDC\uBAA8 \uBC95\uC778"
+  }))), r.err && box(C.sub, C.soft, r.err), (r.warn || []).map(w => React.createElement(React.Fragment, {
+    key: w
+  }, box("#B45309", "#FFF8E6", w))), !r.err && React.createElement(React.Fragment, null, React.createElement("div", {
+    style: {
+      display: "flex",
+      gap: 8,
+      flexWrap: "wrap",
+      marginTop: 14
+    }
+  }, React.createElement(PdBig, {
+    t: "\uBC1B\uC744 \uD1F4\uC9C1\uAE08",
+    v: r.R,
+    sub: `법인 근속 ${Math.floor(r.cm / 12)}년 ${r.cm % 12}개월 · 소득세 근속연수 ${r.years}년`
+  }), React.createElement(PdBig, {
+    t: "\uBC95\uC778 \uC190\uAE08 \uD55C\uB3C4",
+    v: r.corpLim,
+    sub: s.rule ? "정관 금액" : "1년 총급여 × 1/10 × 근속연수"
+  }), React.createElement(PdBig, {
+    t: "\uC784\uC6D0 \uD1F4\uC9C1\uC18C\uB4DD \uD55C\uB3C4",
+    v: r.itLim,
+    sub: `2012~2019년 ${r.m12}개월 × 3배 + 2020년부터 ${r.m20}개월 × 2배`
+  })), React.createElement("div", {
+    style: {
+      overflowX: "auto"
+    }
+  }, React.createElement("table", {
+    className: "calc-res",
+    style: {
+      width: "100%",
+      borderCollapse: "collapse",
+      marginTop: 14,
+      fontSize: 13
+    }
+  }, React.createElement("thead", null, React.createElement("tr", null, React.createElement("th", {
+    style: {
+      ...pdHead,
+      textAlign: "left"
+    }
+  }, won(r.R), "\uC6D0\uC744 \uBC1B\uC73C\uBA74 \uB298\uC5B4\uB098\uB294 \uAC83"), r.cols.map((c, i) => React.createElement("th", {
+    key: c.name,
+    style: {
+      ...pdHead,
+      color: i === r.low ? C.accent : C.ink
+    }
+  }, c.name, i === r.low ? " ✓" : "")))), React.createElement("tbody", null, L.map(([t, k]) => React.createElement("tr", {
+    key: k
+  }, React.createElement("td", {
+    style: {
+      ...calcTd,
+      fontWeight: 600,
+      whiteSpace: "nowrap"
+    }
+  }, t), r.cols.map(c => React.createElement("td", {
+    key: c.name,
+    style: pdNum
+  }, wonSign(c[k]))))), React.createElement("tr", null, React.createElement("td", {
+    style: {
+      ...calcTd,
+      fontWeight: 600
+    }
+  }, "\uC138\uAE08\xB7\uBCF4\uD5D8\uB8CC \uD569\uACC4"), r.cols.map((c, i) => React.createElement("td", {
+    key: c.name,
+    style: {
+      ...pdNum,
+      fontWeight: 600,
+      fontSize: 15,
+      color: i === r.low ? C.accent : C.ink
+    }
+  }, wonSign(c.burden)))), React.createElement("tr", null, React.createElement("td", {
+    style: {
+      ...calcTd,
+      fontWeight: 600
+    }
+  }, "\uB300\uD45C \uC2E4\uC218\uB839\uC561"), r.cols.map(c => React.createElement("td", {
+    key: c.name,
+    style: {
+      ...pdNum,
+      fontWeight: 600
+    }
+  }, wonSign(c.dNet))))))), React.createElement("div", {
+    style: {
+      fontSize: 12,
+      color: C.sub,
+      lineHeight: 1.7,
+      marginTop: 8
+    }
+  }, "\u2713 = \uC138\uAE08\xB7\uBCF4\uD5D8\uB8CC \uD569\uACC4\uAC00 \uAC00\uC7A5 \uC801\uC740 \uCE78. \uBC95\uC778\uC138\uB294 \uBE44\uC6A9\uC774 \uB418\uB294 \uB9CC\uD07C \uC904\uC5B4 \u2212\uB85C \uB098\uC635\uB2C8\uB2E4(\uBC30\uB2F9\uC740 \uBE44\uC6A9\uC774 \uC544\uB2C8\uB77C 0). \xB7 ", React.createElement("b", null, "\uD1F4\uC9C1\uAE08\uC73C\uB85C"), " \u2014 \uD1F4\uC9C1\uC18C\uB4DD ", won(r.retInc), "\uC6D0: \uADFC\uC18D\uC5F0\uC218\uACF5\uC81C ", won(r.rt.svcDed), "\uC6D0 \xB7 \uD658\uC0B0\uAE09\uC5EC ", won(r.rt.conv), "\uC6D0 \xB7 \uD1F4\uC9C1\uC18C\uB4DD\uC138 ", won(r.rt.tax), "\uC6D0", r.wageX ? ` · 한도 넘는 ${won(r.wageX)}원은 근로소득` : "", r.noDed ? ` · 손금 안 되는 금액 ${won(r.noDed)}원` : "")), React.createElement(NoteGrid, null, React.createElement(NoteItem, {
+    t: "\uACC4\uC0B0 \uBC29\uBC95"
+  }, "\uAC19\uC740 \uAE08\uC561\uC744 \uD1F4\uC9C1\uD558\uB294 \uD574\uC5D0 \u2460 \uD1F4\uC9C1\uAE08 \u2461 \uC0C1\uC5EC(\uADF8 \uD574 \uAE09\uC5EC\uC5D0 \uB354\uD568) \u2462 \uBC30\uB2F9\uC73C\uB85C \uBC1B\uC744 \uB54C, \uBC1B\uC9C0 \uC54A\uC744 \uB54C\uBCF4\uB2E4 \uB298\uC5B4\uB098\uB294 \uC138\uAE08\xB7\uBCF4\uD5D8\uB8CC\uB97C \uBE44\uAD50\uD569\uB2C8\uB2E4. \uD1F4\uC9C1\uAE08\uC740 \uBC95\uC778 \uBE44\uC6A9(\uC190\uAE08 \uD55C\uB3C4\uAE4C\uC9C0)\uC774\uACE0 \uD1F4\uC9C1\uC18C\uB4DD\uC138\uB294 \uADFC\uC18D\uC5F0\uC218\uACF5\uC81C\xB7\uD658\uC0B0\uAE09\uC5EC\uACF5\uC81C \uB4A4 \uAE30\uBCF8\uC138\uC728 \xF7 12 \xD7 \uADFC\uC18D\uC5F0\uC218(\uC18C\uB4DD\uC138\uBC95 \uC81C48\uC870\xB7\uC81C55\uC870 \u2461). \uC784\uC6D0 \uD1F4\uC9C1\uC18C\uB4DD \uD55C\uB3C4\uB97C \uB118\uB294 \uAE08\uC561\uC740 \uADFC\uB85C\uC18C\uB4DD\uC73C\uB85C \uBD05\uB2C8\uB2E4."), React.createElement(NoteItem, {
+    t: "\uACC4\uC0B0 \uAE30\uC900(\uBC95\uB839 \uC6D0\uBB38 \uD655\uC778 2026-11-23)"
+  }, "\uC784\uC6D0 \uD1F4\uC9C1\uC18C\uB4DD \uD55C\uB3C4 = \uD1F4\uC9C1 \uC804 3\uB144 \uCD1D\uAE09\uC5EC \uC5F0\uD3C9\uADE0 \xD7 1/10 \xD7 2020\uB144 \uC774\uD6C4 \uADFC\uBB34\uAE30\uAC04(\uAC1C\uC6D4 \xF7 12) \xD7 2 + 2019\uB144\uAE4C\uC9C0 3\uB144 \uC5F0\uD3C9\uADE0 \xD7 1/10 \xD7 2012~2019\uB144 \uADFC\uBB34\uAE30\uAC04 \xD7 3, \uADFC\uBB34\uAE30\uAC04\uC740 \uAC1C\uC6D4 \uC218(1\uAC1C\uC6D4 \uBBF8\uB9CC\uC740 1\uAC1C\uC6D4)(\uC18C\uB4DD\uC138\uBC95 \uC81C22\uC870 \u2462\xB7\u2463). \uC190\uAE08 \uD55C\uB3C4 = \uC815\uAD00(\uC704\uC784 \uADDC\uC815 \uD3EC\uD568)\uC5D0 \uC815\uD55C \uAE08\uC561, \uC5C6\uC73C\uBA74 \uD1F4\uC9C1 \uC804 1\uB144 \uCD1D\uAE09\uC5EC \xD7 1/10 \xD7 \uADFC\uC18D\uC5F0\uC218(\uC5ED\uB144 \u2014 1\uB144 \uBBF8\uB9CC\uC740 \uC6D4\uC218, 1\uAC1C\uC6D4 \uBBF8\uB9CC \uBC84\uB9BC)(\uBC95\uC778\uC138\uBC95 \uC2DC\uD589\uB839 \uC81C44\uC870 \u2463\xB7\u2464, \uC2DC\uD589\uADDC\uCE59 \uC81C22\uC870 \u2464). \uC138\uC728\xB7\uD55C\uB3C4\uB294 \uAC1C\uC815\uB420 \uC218 \uC788\uC2B5\uB2C8\uB2E4."), React.createElement(NoteItem, {
+    t: "\uBC18\uC601\uD558\uC9C0 \uC54A\uC740 \uAC83"
+  }, "2011\uB144 \uC774\uC804 \uADFC\uBB34\uBD84 \uD1F4\uC9C1\uAE08 \xB7 \uD1F4\uC9C1\uC5F0\uAE08(DC\xB7DB) \xB7 \uC911\uAC04\uC815\uC0B0 \xB7 \uC815\uAD00 \uADDC\uC815\uC774 \uACFC\uB2E4\uD558\uAC70\uB098 \uD2B9\uC815 \uC784\uC6D0\uB9CC\uC744 \uC704\uD55C \uAC83\uC774\uBA74 \uC190\uAE08\uC774 \uBD80\uC778\uB420 \uC218 \uC788\uB294 \uC810(\uC0AC\uC548\uBCC4 \uD310\uB2E8) \xB7 \uD1F4\uC9C1\uD558\uB294 \uD574 \uAE09\uC5EC\uAC00 1\uB144\uCE58\uBCF4\uB2E4 \uC801\uC740 \uAC83 \xB7 \uC0C1\uC5EC\uB97C \uD55C \uB2EC\uC5D0 \uBAB0\uC544 \uBC1B\uC744 \uB54C\uC758 \uAD6D\uBBFC\uC5F0\uAE08 \uC0C1\uD55C(\uAE09\uC5EC \xF7 12 \uB85C \uACC4\uC0B0) \xB7 \uC784\uC6D0 \uBCF4\uC218 \uD55C\uB3C4(\uC815\uAD00\xB7\uC8FC\uC8FC\uCD1D\uD68C) \xB7 \uD55C\uB3C4 \uB118\uB294 \uADFC\uB85C\uC18C\uB4DD\uC758 \uADFC\uB85C\uC18C\uB4DD\uACF5\uC81C\xB7\uC138\uC561\uACF5\uC81C \uBCC0\uD654.")));
+}
+const PD_REL = [["ceo", "대표(최대주주)"], ["spouse", "배우자"], ["child", "자녀"], ["parent", "부모"], ["kin", "그 밖의 친족"], ["other", "친족 아님"]];
+const PDFAM_INIT = {
+  y: 2026,
+  total: 0,
+  people: [{
+    rel: "ceo",
+    pct: 60,
+    recv: "",
+    sal: 0,
+    minor: false
+  }, {
+    rel: "spouse",
+    pct: 20,
+    recv: "",
+    sal: 0,
+    minor: false
+  }, {
+    rel: "child",
+    pct: 20,
+    recv: "",
+    sal: 0,
+    minor: false
+  }]
+};
+function PayDivFamilyCalc() {
+  const [s, setS] = useState(PDFAM_INIT);
+  const up = k => v => setS(o => ({
+    ...o,
+    [k]: v
+  }));
+  const setP = (i, k, v) => setS(o => ({
+    ...o,
+    people: o.people.map((p, j) => j === i ? {
+      ...p,
+      [k]: v
+    } : p)
+  }));
+  const r = TAXCALC.payDivFamily(s),
+    box = calcNoteBox;
+  return React.createElement(Card, null, React.createElement(CardTitle, {
+    right: "\uC18C\uB4DD\uC138\uBC95 \uC81C14\uC870\xB7\uC81C62\uC870 \xB7 \uC0C1\uC99D\uBC95 \uC81C41\uC870\uC7582"
+  }, "\uAC00\uC871 \uC8FC\uC8FC \u2014 \uBC30\uB2F9\uC744 \uC9C0\uBD84\uB300\uB85C \uB098\uB220 \uBC1B\uC744 \uB54C"), React.createElement("style", null, ".pd-grid input:not([type=checkbox]), .pd-grid select { box-sizing: border-box; }"), React.createElement("div", {
+    className: "pd-grid",
+    style: calcGrid
+  }, React.createElement(CalcField, {
+    label: "\uBC30\uB2F9 \uBC1B\uB294 \uD574",
+    hint: "\uBC30\uB2F9\uAC00\uC0B0\uC728 2026\uB144 10% \xB7 2027\uB144\uBD80\uD130 11%"
+  }, pdYearSel(s.y, up("y"))), React.createElement(CalcField, {
+    label: "\uBC30\uB2F9 \uCD1D\uC561",
+    hint: "\uBC95\uC778\uC774 \uC774\uBC88\uC5D0 \uC8FC\uC8FC \uC804\uCCB4\uC5D0\uAC8C \uC8FC\uB294 \uBC30\uB2F9"
+  }, React.createElement(MoneyIn, {
+    v: s.total,
+    set: up("total")
+  }))), React.createElement("div", {
+    style: {
+      overflowX: "auto"
+    }
+  }, React.createElement("table", {
+    className: "pd-grid",
+    style: {
+      width: "100%",
+      borderCollapse: "collapse",
+      marginTop: 12,
+      fontSize: 13
+    }
+  }, React.createElement("thead", null, React.createElement("tr", null, ["주주", "지분율 %", "받을 배당(비우면 지분대로)", "그 사람 연 급여", "미성년", "늘어나는 세금", ""].map((h, i) => React.createElement("th", {
+    key: i,
+    style: {
+      ...pdHead,
+      textAlign: i ? "right" : "left"
+    }
+  }, h)))), React.createElement("tbody", null, s.people.map((p, i) => {
+    const x = (r.people || [])[r.people ? s.people.slice(0, i + 1).filter(q => (+q.pct || 0) > 0 || (+q.recv || 0) > 0).length - 1 : -1];
+    const live = (+p.pct || 0) > 0 || (+p.recv || 0) > 0;
+    return React.createElement("tr", {
+      key: i
+    }, React.createElement("td", {
+      style: calcTd
+    }, React.createElement("select", {
+      value: p.rel,
+      onChange: e => setP(i, "rel", e.target.value),
+      style: {
+        ...tInput,
+        width: "100%"
+      }
+    }, PD_REL.map(([k, t]) => React.createElement("option", {
+      key: k,
+      value: k
+    }, t)))), React.createElement("td", {
+      style: calcTd
+    }, React.createElement("input", {
+      type: "number",
+      min: "0",
+      max: "100",
+      step: "0.01",
+      value: p.pct,
+      onChange: e => setP(i, "pct", e.target.value),
+      style: {
+        ...tInput,
+        width: "100%",
+        textAlign: "right"
+      }
+    })), React.createElement("td", {
+      style: calcTd
+    }, React.createElement(AutoMoneyIn, {
+      v: p.recv,
+      set: v => setP(i, "recv", v),
+      auto: live && x ? x.fair : 0
+    })), React.createElement("td", {
+      style: calcTd
+    }, React.createElement(MoneyIn, {
+      v: p.sal,
+      set: v => setP(i, "sal", v)
+    })), React.createElement("td", {
+      style: {
+        ...calcTd,
+        textAlign: "center"
+      }
+    }, p.rel === "child" || p.rel === "kin" || p.rel === "other" ? React.createElement("input", {
+      type: "checkbox",
+      checked: !!p.minor,
+      onChange: e => setP(i, "minor", e.target.checked)
+    }) : ""), React.createElement("td", {
+      style: pdNum
+    }, live && x ? React.createElement(React.Fragment, null, won(x.sum), React.createElement("div", {
+      style: {
+        fontSize: 11,
+        color: x.over ? "#B45309" : C.sub
+      }
+    }, x.D ? x.sep ? "분리과세 14%" : "종합과세" : "배당 없음", x.over ? ` · 초과배당 ${won(x.over)}원${x.gift && x.gift.tax !== null ? ` · 증여세 어림 ${won(x.gift.tax)}원` : ""}` : "")) : "-"), React.createElement("td", {
+      style: calcTd
+    }, React.createElement("button", {
+      type: "button",
+      style: tBtn(false),
+      onClick: () => setS(o => ({
+        ...o,
+        people: o.people.filter((_, j) => j !== i)
+      }))
+    }, "\uBE7C\uAE30")));
+  })))), React.createElement("button", {
+    type: "button",
+    style: {
+      ...tBtn(false),
+      marginTop: 8
+    },
+    onClick: () => setS(o => ({
+      ...o,
+      people: [...o.people, {
+        rel: "child",
+        pct: 0,
+        recv: "",
+        sal: 0,
+        minor: false
+      }]
+    }))
+  }, "+ \uC8FC\uC8FC \uB123\uAE30"), r.err && box(C.sub, C.soft, r.err), (r.warn || []).map(w => React.createElement(React.Fragment, {
+    key: w
+  }, box("#B45309", "#FFF8E6", w))), !r.err && React.createElement("div", {
+    style: {
+      display: "flex",
+      gap: 8,
+      flexWrap: "wrap",
+      marginTop: 14
+    }
+  }, React.createElement(PdBig, {
+    t: "\uC9C0\uAE08 \uC9C0\uBD84\uB300\uB85C \u2014 \uAC00\uC871 \uC138\uAE08 \uD569\uACC4",
+    v: r.famSum,
+    on: r.famSum <= r.solo,
+    sub: "\uC18C\uB4DD\uC138 + \uC9C0\uBC29\uC18C\uB4DD\uC138 + \uC18C\uB4DD\uC6D4\uC561\uBCF4\uD5D8\uB8CC(\uBC30\uB2F9\uC73C\uB85C \uB298\uC5B4\uB098\uB294 \uBAAB)"
+  }), React.createElement(PdBig, {
+    t: "\uB300\uD45C\uAC00 \uC9C0\uBD84 100%\uB77C\uBA74",
+    v: r.solo,
+    on: r.solo < r.famSum,
+    sub: "\uAC19\uC740 \uBC30\uB2F9 \uCD1D\uC561\uC744 \uB300\uD45C \uD63C\uC790 \uBC1B\uC744 \uB54C"
+  }), r.giftSum > 0 && React.createElement(PdBig, {
+    t: "\uCD08\uACFC\uBC30\uB2F9 \uC99D\uC5EC\uC138 \uC5B4\uB9BC",
+    v: r.giftSum,
+    sub: "\uC9C0\uBD84\uACFC \uB2E4\uB974\uAC8C \uBC1B\uC740 \uAC00\uC871 \u2014 \uC774\uC804 \uC99D\uC5EC \uC5C6\uB2E4\uACE0 \uBD04"
+  })), React.createElement(NoteGrid, null, React.createElement(NoteItem, {
+    t: "\uACC4\uC0B0 \uBC29\uBC95"
+  }, "\uC0AC\uB78C\uB9C8\uB2E4 \uBC30\uB2F9 = \uBC1B\uC744 \uBC30\uB2F9(\uBE44\uC6B0\uBA74 \uBC30\uB2F9 \uCD1D\uC561 \xD7 \uC9C0\uBD84\uC728). \uADF8 \uBC30\uB2F9\uC73C\uB85C \uB298\uC5B4\uB098\uB294 \uC18C\uB4DD\uC138\xB7\uC9C0\uBC29\uC18C\uB4DD\uC138\xB7\uC18C\uB4DD\uC6D4\uC561\uBCF4\uD5D8\uB8CC = \uADF8 \uC0AC\uB78C \uAE09\uC5EC\uB9CC \uC788\uC744 \uB54C\uC640\uC758 \uCC28\uC774(\uBC30\uB2F9 2\uCC9C\uB9CC \uC6D0 \uC774\uD558 \uBD84\uB9AC\uACFC\uC138 14%, \uB118\uC73C\uBA74 \uC885\uD569\uACFC\uC138 \u2014 '\uD55C \uD574 \uBE44\uAD50'\uC640 \uAC19\uC740 \uACC4\uC0B0). \uC9C0\uBD84\uB300\uB85C \uBAAB\uBCF4\uB2E4 \uB354 \uBC1B\uC740 \uAC00\uC871\uC740 \uADF8 \uCC28\uC774(\uCD08\uACFC\uBC30\uB2F9\uAE08\uC561)\uC5D0\uC11C \uB298\uC5B4\uB09C \uC18C\uB4DD\uC138\uB97C \uAE08\uC561 \uBE44\uC728\uB85C \uBE80 \uAE08\uC561\uC744 \uC99D\uC5EC\uC7AC\uC0B0\uAC00\uC561\uC73C\uB85C \uBCF4\uACE0, \uB300\uD45C\uC5D0\uAC8C\uC11C \uBC1B\uC740 \uC99D\uC5EC\uB85C \uC99D\uC5EC\uC138\uB97C \uC5B4\uB9BC\uD569\uB2C8\uB2E4(\uC774\uC804 \uC99D\uC5EC \uC5C6\uC74C)."), React.createElement(NoteItem, {
+    t: "\uACC4\uC0B0 \uAE30\uC900(\uBC95\uB839 \uC6D0\uBB38 \uD655\uC778 2026-11-23)"
+  }, "\uC885\uD569\uACFC\uC138\uAE30\uC900\uAE08\uC561 2\uCC9C\uB9CC \uC6D0\xB7\uC6D0\uCC9C\uC9D5\uC218 14%(\uC18C\uB4DD\uC138\uBC95 \uC81C14\uC870 \u2462 6\uD638\xB7\uC81C129\uC870 \u2460 2\uD638), \uBE44\uAD50\uACFC\uC138(\uC81C62\uC870). \uCD08\uACFC\uBC30\uB2F9 \uC99D\uC5EC = \uCD5C\uB300\uC8FC\uC8FC\uAC00 \uBC30\uB2F9\uC744 \uD3EC\uAE30\uD558\uAC70\uB098 \uC9C0\uBD84\uACFC \uB2E4\uB974\uAC8C \uBC1B\uC544 \uADF8 \uD2B9\uC218\uAD00\uACC4\uC778\uC774 \uC9C0\uBD84\uBCF4\uB2E4 \uB9CE\uC774 \uBC1B\uC73C\uBA74, \uCD08\uACFC\uBC30\uB2F9\uAE08\uC561\uC5D0\uC11C \uADF8 \uC18C\uB4DD\uC138 \uC0C1\uB2F9\uC561\uC744 \uBE80 \uAE08\uC561\uC774 \uC99D\uC5EC\uC7AC\uC0B0\uAC00\uC561, \uB2E4\uC74C \uD574 5\uC6D4\uC5D0 \uC2E4\uC81C \uC18C\uB4DD\uC138\uB85C \uC815\uC0B0(\uC0C1\uC18D\uC138 \uBC0F \uC99D\uC5EC\uC138\uBC95 \uC81C41\uC870\uC7582 \u2460~\u2462). \uC99D\uC5EC\uC138\uB294 \uC99D\uC5EC\uC138 \uACC4\uC0B0\uAE30\uC640 \uAC19\uC740 \uACC4\uC0B0(\uC0C1\uC99D\uBC95 \uC81C53\uC870\xB7\uC81C55\uC870 \uB4F1). \uC138\uC728\xB7\uACF5\uC81C\uB294 \uAC1C\uC815\uB420 \uC218 \uC788\uC2B5\uB2C8\uB2E4."), React.createElement(NoteItem, {
+    t: "\uBC18\uC601\uD558\uC9C0 \uC54A\uC740 \uAC83"
+  }, "\uAC00\uC871\uC774 \uC9C0\uBD84\uC744 \uBC1B\uC744 \uB54C\uC758 \uC99D\uC5EC\uC138\xB7\uC591\uB3C4 \xB7 \uAC00\uC871\uC758 \uB2E4\uB978 \uAE08\uC735\uC18C\uB4DD\xB7\uC885\uD569\uC18C\uB4DD \xB7 \uAE09\uC5EC \uC5C6\uB294 \uAC00\uC871\uC758 \uC9C0\uC5ED\uAC00\uC785\uC790\xB7\uD53C\uBD80\uC591\uC790 \uAC74\uAC15\uBCF4\uD5D8\uB8CC \xB7 \uC0C1\uBC95\uC0C1 \uCC28\uB4F1\uBC30\uB2F9 \uAC00\uB2A5 \uC5EC\uBD80 \xB7 \uCD08\uACFC\uBC30\uB2F9 \uC18C\uB4DD\uC138 \uC0C1\uB2F9\uC561\uC758 \uC2DC\uD589\uB839 \uC0B0\uC2DD(\uC5EC\uAE30\uC11C\uB294 \uAE08\uC561 \uBE44\uC728 \uC5B4\uB9BC) \xB7 \uB2E4\uC74C \uD574 \uC815\uC0B0 \uC99D\uC5EC\uC138 \xB7 \uB300\uD45C\uAC00 \uCD5C\uB300\uC8FC\uC8FC\uAC00 \uC544\uB2CC \uACBD\uC6B0.")));
 }
 const ACQ_INIT = {
   kind: "house",
