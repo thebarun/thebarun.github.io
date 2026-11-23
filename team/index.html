@@ -1053,7 +1053,10 @@ function restoreSnap(){
 function renderAll(){ renderSpace(); renderStats(); renderChips(); renderTasks(); renderNotes(); renderMyMemos(); renderEvents(); }
 
 // 내 할 일 = 나에게 배정된 팀 업무 + (관리자) 나만 보는 개인 목록 / 팀 전체 = 팀 공유 목록
-const inSpace = (x, space) => space === 'team' ? x.team : (!x.team || x.assignee === S.me);
+// 담당 여러 명(2026-11-23 대표님 '담당 여러 명 1개'): 서버 assignee = "이름, 이름"
+const aWho = x => String((x && x.assignee) || '').split(/\s*,\s*/).filter(Boolean);
+const aHas = (x, who) => !!who && aWho(x).indexOf(who) >= 0;
+const inSpace = (x, space) => space === 'team' ? x.team : (!x.team || aHas(x, S.me));
 const spaceTasks = () => S.tasks.filter(x => inSpace(x, S.space));
 const personalLists = () => (S.lists || []).filter(l => !l.team);
 
@@ -1087,7 +1090,7 @@ function renderSpace(){
 const QUICK = {
   today: ['오늘 마감', x => x.due === todayStr()],
   over: ['기한 지남', x => !!x.due && x.due < todayStr()],
-  in: ['받은 지시', x => x.team && x.assignee === S.me && !!x.requester && x.requester !== S.me],
+  in: ['받은 지시', x => x.team && aHas(x, S.me) && !!x.requester && x.requester !== S.me],
   due: ['오늘 마감·기한 지남', x => !!x.due && x.due <= todayStr()]
 };
 // 홈의 메모 개수·다가오는 일정(2026-11-21 홈으로 옮김): 일정은 오늘부터 14일 중 가까운 3건, 누르면 캘린더
@@ -1120,16 +1123,16 @@ function filtered(){
   return spaceTasks().filter(x => {
     if (q && !(!x.done && q[1](x))) return false;
     if (S.space === 'mine' || S.filter === 'all') return true;
-    if (S.filter === 'in') return x.assignee === S.me;
+    if (S.filter === 'in') return aHas(x, S.me);
     if (S.filter === 'out') return x.requester === S.me;
-    return x.assignee === S.filter;
+    return aHas(x, S.filter);
   });
 }
 
 function renderChips(){
   if (S.space === 'mine') return;
   const open = spaceTasks().filter(x => S.tab === 'done' ? x.done : !x.done);
-  const cnt = f => open.filter(x => f === 'all' ? true : f === 'in' ? x.assignee === S.me : f === 'out' ? x.requester === S.me : x.assignee === f).length;
+  const cnt = f => open.filter(x => f === 'all' ? true : f === 'in' ? aHas(x, S.me) : f === 'out' ? x.requester === S.me : aHas(x, f)).length;
   // 대표는 담당자별로도 볼 수 있다
   const chips = [['all','전체'], ['in','받은 지시'], ['out','보낸 지시']].concat(CAN_MANAGE ? MEMBERS.filter(m => m !== S.me).map(m => [m, nmT(m)]) : []);
   $('#chips').innerHTML = chips.map(([v, label]) =>
@@ -1151,13 +1154,14 @@ function taskItem(x){
   } else if (x.assignee) {
     // 지시자 → 담당자
     meta.push('<span class="flow">' + (x.requester ? av(x.requester) + esc(nmT(x.requester)) + ' →' : '') + '</span>' +
-      '<span class="who">' + av(x.assignee) + esc(nmT(x.assignee)) + (x.assignee === S.me ? ' (나)' : '') + '</span>');
+      aWho(x).map(w => '<span class="who">' + av(w) + esc(nmT(w)) + (w === S.me ? ' (나)' : '') + '</span>').join(' '));
   }
   if (x.due) meta.push('<span class="due ' + dueCls + '">' + esc(dueLabel(x.due)) + '</span>');
   if (!x.done && ST_LABEL[x.status]) meta.push('<span class="stchip ' + (x.status === '검토대기' ? 'rv' : 'pg') + '">' + ST_LABEL[x.status] + '</span>');
   const talk = (x.comments || []).filter(c => c.kind !== 'sys').length;
   if (talk) meta.push('<span>' + talk + '</span>');
-  if (readTracked(x) && x.assignee !== S.me && (!x.done || x.readAt)) meta.push(x.readAt ? '<span class="rd ok">읽음 ' + rdTime(x.readAt) + '</span>' : '<span class="rd no">안 읽음</span>');
+  if (readTracked(x) && !(aHas(x, S.me) && aGot(x).length === 1) && (!x.done || x.readAt)) { const g = aGot(x), n = g.filter(w => readOf(x, w)).length; /* 여러 명이면 '읽음 1/2' */
+    meta.push(n === g.length ? '<span class="rd ok">읽음 ' + (g.length > 1 ? n + '/' + g.length : rdTime(readOf(x, g[0]))) + '</span>' : '<span class="rd no">' + (g.length > 1 ? '읽음 ' + n + '/' + g.length : '안 읽음') + '</span>'); }
   if (x.notes) meta.push('<span class="note">' + esc(x.notes.split('\n')[0]) + '</span>');
   const isNew = S.newIds.indexOf(x.id) >= 0;
   const o = x._op && opOf(x._op);
@@ -1275,8 +1279,10 @@ function renderEvents(){
   }).join('');
 }
 
-function fillWho(sel, value){
-  sel.innerHTML = MEMBERS.map(m => '<option value="' + esc(m) + '"' + (m === value ? ' selected' : '') + '>' + esc(nmT(m)) + '</option>').join('');
+function fillWho(sel, value){ // 담당 여러 명인 업무는 그 묶음을 첫 칸으로(그대로 두면 담당 그대로 — 2026-11-23)
+  const many = aWho({ assignee: value }).length > 1;
+  sel.innerHTML = (many ? '<option value="' + esc(value) + '" selected>' + esc(aWho({ assignee: value }).map(nmT).join(' · ')) + ' (여러 명)</option>' : '') +
+    MEMBERS.map(m => '<option value="' + esc(m) + '"' + (!many && m === value ? ' selected' : '') + '>' + esc(nmT(m)) + '</option>').join('');
 }
 
 // 담당자 여러 명 선택. '전체 배정'은 나를 뺀 팀원 모두
@@ -1348,7 +1354,7 @@ function overlay(op){
   const a = op.args, tag = 'tmp' + op.opId;
   if (op.fn === 'addTask') {
     const t = a[0], listId = a[1], list = (S.lists || []).find(l => l.id === listId);
-    (listId ? [''] : t.assignees).forEach((who, i) => {
+    (listId ? [''] : [t.assignees.join(', ')]).forEach((who, i) => { // 담당 여러 명도 업무 1개(2026-11-23)
       if (S.tasks.some(x => x.id === tag + '_' + i)) return;
       S.tasks.unshift({ id: tag + '_' + i, _op: op.opId, title: t.title, assignee: who, requester: listId ? '' : S.me, due: t.due, notes: t.notes || '',
         done: false, completed: '', team: !listId, listId: listId, listTitle: list ? list.title : '팀 공유' });
@@ -1368,7 +1374,7 @@ function overlay(op){
     const x = S.tasks.find(x => x.id === a[0]); if (!x) return;
     if (!(x.comments || []).some(c => c.id === tag)) x.comments = (x.comments || []).concat([{ id: tag, at: Date.now(), who: S.me, text: a[1], kind: '' }]);
   } else if (op.fn === 'markTaskRead') { // 업무 지시 읽음(2026-11-08)
-    (a[0] || []).forEach(id => { const x = S.tasks.find(t => t.id === id); if (x && !x.readAt) x.readAt = Date.now(); });
+    (a[0] || []).forEach(id => { const x = S.tasks.find(t => t.id === id); if (x) { x.readBy = Object.assign({}, x.readBy, { [S.me]: (x.readBy || {})[S.me] || Date.now() }); if (!x.readAt && aGot(x).every(n => x.readBy[n])) x.readAt = Date.now(); } }); // 담당 여러 명이면 사람별(2026-11-23)
   } else if (op.fn === 'deleteTask') {
     S.tasks = S.tasks.filter(x => x.id !== a[0]);
   } else if (op.fn === 'saveNote') {
@@ -1564,7 +1570,7 @@ function openTask(id){
   $('#tWho').disabled = !boss;
   $('#tDel').hidden = x.team && !boss;
   $('#tFrom').hidden = !(x.team && x.requester);
-  $('#tFrom').textContent = x.requester ? '지시: ' + x.requester + ' → 담당: ' + x.assignee + (readTracked(x) && x.assignee !== S.me ? (x.readAt ? ' · 읽음 ' + rdTime(x.readAt) : ' · 안 읽음') : '') : '';
+  $('#tFrom').textContent = x.requester ? '지시: ' + x.requester + ' → 담당: ' + aWho(x).join(', ') + (readTracked(x) && !aHas(x, S.me) ? ' · ' + aGot(x).map(w => w + (readOf(x, w) ? ' 읽음 ' + rdTime(readOf(x, w)) : ' 안 읽음')).join(', ') : '') : '';
   if (unreadMine(x)) markRead([x]); // 받은 사람이 업무 창을 열면 읽음(2026-11-08)
   $('#tThread').innerHTML = ''; renderThread();
   $('#taskDlg').showModal();
@@ -1692,8 +1698,10 @@ const quietLoad = () => {
 // 2026-11-08 대표님 요청 '알림창 + 읽음': 다른 사람이 나에게 지시했고 아직 안 읽은 업무(서버 readAt — PC·휴대폰 같이). [읽음 확인] → 서버에 읽음 기록,
 // 지시한 사람 화면에 '읽음 시각'. [나중에] = 이 화면을 새로 열 때까지 안 띄움. 이 기능 전에 마지막으로 바뀐 업무는 기록이 없어 알림·'안 읽음'을 안 띄움
 const READ_FROM = Date.parse('2026-11-08T00:00:00+09:00');
-const readTracked = x => !!(x.team && x.requester && x.assignee && x.requester !== x.assignee && !isTmp(x.id) && (x.readAt || Date.parse(x.updated || '') >= READ_FROM));
-const unreadMine = x => readTracked(x) && !x.done && !x.readAt && x.assignee === S.me;
+const aGot = x => aWho(x).filter(n => n !== x.requester); // 지시받은 사람(지시자 빼고)
+const readOf = (x, who) => (x.readBy && x.readBy[who]) || (aGot(x).length === 1 && aGot(x)[0] === who ? x.readAt : 0) || 0; // 사람별 읽은 시각(서버 readBy)
+const readTracked = x => !!(x.team && x.requester && aGot(x).length && !isTmp(x.id) && (x.readAt || Date.parse(x.updated || '') >= READ_FROM));
+const unreadMine = x => readTracked(x) && !x.done && aHas(x, S.me) && S.me !== x.requester && !readOf(x, S.me);
 const rdTime = ms => { const d = new Date(ms); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 let later = [];
 function checkNew(){
@@ -3028,7 +3036,7 @@ function initMock(){
     getNotes: () => db.notes,
     getEvents: () => db.events,
     getDashboard: () => ({ members: MEMBERS, tasks: db.tasks, notes: db.notes, events: db.events, lists: [{ id:'L1', title:'팀 공유', team:true }, { id:'L2', title:'내 할 일', team:false }] }),
-    addTask: (t, listId) => { (listId ? [''] : t.assignees).forEach(a => db.tasks.unshift({ id:'t' + (++seq), title:t.title, assignee:a, requester: listId ? '' : '대표', due:t.due, notes:t.notes, done:false, completed:'', listId: listId, team: !listId, listTitle: listId ? '내 할 일' : '팀 공유' })); return db.tasks; },
+    addTask: (t, listId) => { (listId ? [''] : [t.assignees.join(', ')]).forEach(a => db.tasks.unshift({ id:'t' + (++seq), title:t.title, assignee:a, requester: listId ? '' : '대표', due:t.due, notes:t.notes, done:false, completed:'', listId: listId, team: !listId, listTitle: listId ? '내 할 일' : '팀 공유' })); return db.tasks; },
     updateTask: (id, t) => { Object.assign(db.tasks.find(x => x.id === id), t); return db.tasks; },
     setTaskDone: (id, done) => { const x = db.tasks.find(t => t.id === id); x.done = done; x.completed = done ? new Date().toISOString() : ''; x.status = ''; return db.tasks; },
     setTaskStatus: (id, st, listId, msg) => { const x = db.tasks.find(t => t.id === id); x.status = st; x.done = false; x.comments = (x.comments || []).concat([{ id: 'c' + (++seq), at: Date.now(), who: '대표', text: (st === '검토대기' ? '검토 요청' : '다시 요청') + (msg ? ' — ' + msg : ''), kind: 'sys' }]); return db.tasks; },
