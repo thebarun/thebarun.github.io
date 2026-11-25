@@ -386,6 +386,12 @@ dialog::backdrop{background:rgba(15,30,45,.5)}
 .pj-row .cl-t small+small{margin-top:2px;white-space:normal}
 .pj-st{flex:none;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;white-space:nowrap}
 .pj-st i{width:7px;height:7px;border-radius:50%;background:currentColor}
+.ct-chk{display:flex;align-items:center;gap:8px;font-size:14px;margin:2px 0 6px}
+.ct-chk input{width:20px;height:20px;flex:none}
+.ct-res{margin-top:14px;padding:14px;border-radius:12px;background:var(--primary-soft)}
+.ct-res pre{white-space:pre-wrap;word-break:break-all;font:inherit;font-size:13px;margin:8px 0 12px}
+#ctBody .cl-row{min-height:0}
+#ctBody .cl-t small{white-space:normal}
 .pj-warn{color:var(--danger);font-weight:600}
 .pj-task{display:flex;gap:8px;padding:9px 0;border-top:1px solid var(--border);font-size:15px}
 .pj-task:first-of-type{border-top:0}
@@ -598,6 +604,7 @@ body[data-cur="calc"] .wrap{padding-bottom:0}
     <h2 class="menu-h" id="menuAdminH">관리</h2>
     <ul class="menu" id="menuAdmin">
       <li><button type="button" class="menu-row" data-view="members"><span class="ic orange"><svg class="i"><use href="#i-users"/></svg></span><span class="t"><b>멤버 관리</b><small>팀원 · 구글 계정 · 접속 기록</small></span><svg class="i"><use href="#i-chev"/></svg></button></li>
+      <li><button type="button" class="menu-row" data-view="ct"><span class="ic teal"><svg class="i"><use href="#i-brief"/></svg></span><span class="t"><b>신규계약</b><small>전자서명 계약서 보내기 · 진행 현황</small></span><svg class="i"><use href="#i-chev"/></svg></button></li>
     </ul>
   </div>
 
@@ -747,6 +754,33 @@ body[data-cur="calc"] .wrap{padding-bottom:0}
     <section class="card" aria-labelledby="hAccess" style="grid-column:1/-1">
       <div class="card-head"><h2 id="hAccess"><svg class="i"><use href="#i-users"/></svg>접속 기록</h2><span class="right"><button class="btn sm ghost" type="button" id="alReload">새로고침</button></span></div>
       <div id="alBody"><p class="space-desc">불러오는 중…</p></div>
+    </section>
+  </div>
+  <!-- 신규계약(2026-11-25 대표님 — 휴대폰에서도, 대표·관리자만): PC 관리 > 신규계약 '계약서발송'과 같은 팀 서버 함수 -->
+  <div id="ctView" class="grid" hidden>
+    <section class="card" aria-labelledby="hCtNew">
+      <div class="card-head"><h2 id="hCtNew"><svg class="i"><use href="#i-brief"/></svg>계약서 보내기</h2></div>
+      <form id="ctForm" autocomplete="off" novalidate>
+        <div class="field"><label for="ctName">상호</label><input id="ctName" class="input" maxlength="100"></div>
+        <div class="field"><label for="ctWork">업무구분</label><select id="ctWork" class="select"><option>기장대리</option><option>세무고문</option><option>기장대리+세무고문</option></select></div>
+        <div class="row">
+          <div class="field" style="flex:1;min-width:0"><label for="ctFee">월 보수(원, 부가세 별도)</label><input id="ctFee" class="input" inputmode="numeric" maxlength="15"></div>
+          <div class="field" style="flex:0 0 96px"><label for="ctDay">지급일(매월)</label><input id="ctDay" class="input" inputmode="numeric" maxlength="2"></div>
+        </div>
+        <label class="ct-chk"><input type="checkbox" id="ctAuto" checked> 자동이체신청서(CMS)도 함께 받기</label>
+        <p class="space-desc" style="margin-bottom:12px">출금액 = 월 보수 + 부가세 10% · 출금일 = 지급일 · 이체 시작 = 서명한 다음 달</p>
+        <button class="btn primary" id="ctMake" type="submit" style="width:100%">계약서 링크 만들기</button>
+      </form>
+      <div id="ctRes" class="ct-res" hidden>
+        <b><span id="ctResName"></span> 계약서 링크를 만들었습니다</b>
+        <pre id="ctResText"></pre>
+        <div class="row"><button class="btn primary" type="button" id="ctResShare" style="flex:1">카톡 등으로 보내기</button><button class="btn" type="button" id="ctResCopy">복사</button></div>
+      </div>
+    </section>
+    <section class="card" aria-labelledby="hCtList">
+      <div class="card-head"><h2 id="hCtList">진행 현황 <span class="count" id="ctCount"></span></h2><span class="right"><button class="btn sm ghost" type="button" id="ctReload">새로고침</button></span></div>
+      <div id="ctBody"></div>
+      <p class="space-desc" style="margin-top:8px">상담관리·메일 설정·멘트 바꾸기·삭제·온보딩은 PC 세무대시보드 관리 &gt; 신규계약에서 합니다.</p>
     </section>
   </div>
 </div>
@@ -1773,6 +1807,57 @@ function renderMembers(){
   $('#memAdd').hidden = M.members.length >= M.max;
   renderAccess();
 }
+/* 신규계약(2026-11-25 대표님 — 휴대폰에서도, 대표·관리자만): PC 관리 > 신규계약 '계약서발송'과 같은 팀 서버 contractCreate·contractList·contractMsgGet(모두 admin_).
+   멘트 자리표시 {링크}·{유효일수} 채우기도 PC 와 같음. 상담관리·메일 설정·멘트 바꾸기·삭제·온보딩은 PC 에서 */
+const CT = { tpl: null, rows: [], made: null };
+const CT_TONE = { 서명완료: 'var(--primary)', 열람: '#2563EB', 만료: 'var(--danger)' };
+const ctFill = url => String((CT.tpl && CT.tpl.tpl) || '{링크}').split('{유효일수}').join(String((CT.tpl && CT.tpl.days) || 7)).split('{링크}').join(url);
+async function ctShare(url){
+  const text = ctFill(url);
+  try { await navigator.share({ title: '세무대리 계약서', text: text }); }
+  catch (err) { if (err && err.name === 'AbortError') return; if (await copyText(text)) toast('계약서 링크 멘트를 복사했습니다 · 카톡에 붙여넣기 하세요'); }
+}
+async function loadContracts(){
+  $('#ctBody').innerHTML = '<div class="skel"></div><div class="skel"></div>';
+  try {
+    const got = await Promise.all([CT.tpl || call('contractMsgGet'), call('contractList')]);
+    CT.tpl = got[0]; CT.rows = got[1] || []; renderContracts();
+  } catch (e) { $('#ctBody').innerHTML = '<p class="space-desc">불러오지 못했습니다 — ' + esc((e && e.message) || e) + '</p>'; }
+}
+function renderContracts(){
+  const r = CT.rows;
+  $('#ctCount').textContent = r.length ? r.length + '건' : '';
+  $('#ctBody').innerHTML = !r.length ? '<p class="space-desc">아직 보낸 계약서가 없습니다.</p>' : '<ul class="cl-list">' + r.map((x, i) => '<li><div class="cl-row"><div class="cl-t"><b>' + esc(x.name) + '</b>'
+    + '<small>' + esc(x.work) + (x.autopay ? ' +자동이체' : '') + ' · 월 ' + (Number(x.fee) || 0).toLocaleString('ko-KR') + '원 · 매월 ' + esc(x.day) + '일</small>'
+    + '<small>' + (x.signed ? '서명 ' + esc(x.signed) : '만든 때 ' + esc(x.made) + (x.url && x.until ? ' · ' + esc(String(x.until).slice(0, 10)) + '까지' : '')) + '</small></div>'
+    + '<span class="pj-st" style="color:' + (CT_TONE[x.state] || 'var(--muted)') + '"><i></i>' + esc(x.state || '-') + '</span>'
+    + (x.url ? '<button type="button" class="btn sm" data-ct="' + i + '" aria-label="' + esc(x.name) + ' 계약서 링크 다시 보내기">보내기</button>' : '') + '</div></li>').join('') + '</ul>';
+}
+$('#ctBody').addEventListener('click', e => { const b = e.target.closest('[data-ct]'); const x = b && CT.rows[+b.dataset.ct]; if (x && x.url) ctShare(x.url); });
+$('#ctFee').addEventListener('input', e => { const n = e.target.value.replace(/[^0-9]/g, ''); e.target.value = n ? Number(n).toLocaleString('ko-KR') : ''; });
+$('#ctDay').addEventListener('input', e => { e.target.value = e.target.value.replace(/[^0-9]/g, ''); });
+$('#ctForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = $('#ctName').value.trim(), work = $('#ctWork').value, fee = Number($('#ctFee').value.replace(/[^0-9]/g, '')), day = Number($('#ctDay').value);
+  if (!name) { toast('상호를 넣어 주세요'); return; }
+  if (!(fee > 0)) { toast('월 보수를 넣어 주세요'); return; }
+  if (!(day >= 1 && day <= 31) || Math.floor(day) !== day) { toast('지급일은 1~31 사이로 넣어 주세요'); return; }
+  const btn = $('#ctMake');
+  btn.disabled = true; btn.textContent = '만드는 중…';
+  try {
+    if (!CT.tpl) CT.tpl = await call('contractMsgGet');
+    const r = await call('contractCreate', { name: name, work: work, fee: fee, day: day, autopay: $('#ctAuto').checked });
+    CT.made = r;
+    $('#ctForm').reset(); $('#ctAuto').checked = true;
+    $('#ctResName').textContent = r.name; $('#ctResText').textContent = ctFill(r.url); $('#ctRes').hidden = false;
+    loadContracts();
+  } catch (err) { toast('만들지 못했습니다 — ' + ((err && err.message) || err)); }
+  finally { btn.disabled = false; btn.textContent = '계약서 링크 만들기'; }
+});
+$('#ctResShare').addEventListener('click', () => { if (CT.made) ctShare(CT.made.url); });
+$('#ctResCopy').addEventListener('click', async () => { if (CT.made && await copyText(ctFill(CT.made.url))) toast('멘트를 복사했습니다 · 카톡에 붙여넣기 하세요'); });
+$('#ctReload').addEventListener('click', loadContracts);
+
 async function loadMembers(){
   loadAccess();
   try { M = await call('getMembers'); renderMembers(); } catch (e) { fail(e); }
@@ -2898,9 +2983,9 @@ $('#pjList').addEventListener('click', e => { const b = e.target.closest('[data-
 /* 화면 전환(2026-11-21 다시 짬): 화면 = [위 이름, 아래 탭 중 켜질 것, 화면 div]. 아래 탭에 없는 화면은 '전체' 탭이 켜지고 위에 ‹(전체로)가 보임.
    어디에 있든 data-view 단추를 누르면 그 화면으로. 새 화면을 붙일 때: 이 표 한 줄 + 화면 div + [전체] 목록(또는 홈 바로가기) 단추 */
 const VIEW = { home: ['', 'home', 'homeView'], work: ['업무', 'work', 'workView'], clients: ['거래처', 'clients', 'clientView'], cal: ['캘린더', 'cal', 'calView'], more: ['전체', 'more', 'moreView'],
-  proj: ['프로젝트', 'more', 'projView'], memo: ['메모', 'more', 'memoView'], leave: ['휴가', 'more', 'leaveView'], calc: ['세무 계산기', 'more', 'calcView'], members: ['멤버 관리', 'more', 'membersView'] };
+  proj: ['프로젝트', 'more', 'projView'], memo: ['메모', 'more', 'memoView'], leave: ['휴가', 'more', 'leaveView'], calc: ['세무 계산기', 'more', 'calcView'], members: ['멤버 관리', 'more', 'membersView'], ct: ['신규계약', 'more', 'ctView'] };
 function go(v, noPush){
-  if (!VIEW[v] || (v === 'members' && !CAN_MANAGE)) v = 'home';
+  if (!VIEW[v] || ((v === 'members' || v === 'ct') && !CAN_MANAGE)) v = 'home';
   const moved = S.view !== v;
   S.view = v;
   Object.keys(VIEW).forEach(k => { $('#' + VIEW[k][2]).hidden = k !== v; });
@@ -2913,6 +2998,7 @@ function go(v, noPush){
   if (v === 'clients') { loadClients(false); return; }
   if (v === 'proj') { loadProjects(Date.now() - PJ.got > 60000); return; } /* 1분 넘었으면 다시 받음 */
   if (v === 'calc') { const f = $('#calcFrame'); if (!f.getAttribute('src')) f.src = f.dataset.src; return; } // 계산기는 팀 자료를 안 읽음
+  if (v === 'ct') { loadContracts(); return; }
   if (v === 'members') loadMembers(); else if (v === 'leave') loadLeave(false); else load(true);
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) go(b.dataset.view); });
@@ -3064,6 +3150,16 @@ function initMock(){
         Object.keys(it.f).forEach(f => { if (!(CL_SECRET.indexOf(f) >= 0 && it.f[f] === CL_ON)) x.f[f] = it.f[f]; }); x.updated = Date.now(); x.by = BOOT.me; });
       window.__clSaved = (window.__clSaved || []).concat(JSON.parse(JSON.stringify(list)));
       return JSON.parse(JSON.stringify(cl));
+    },
+    contractMsgGet: () => ({ tpl: '대표님 서명 부탁드립니다({유효일수}일간)\n{링크}', days: 7 }), /* 데모: 신규계약(2026-11-25) */
+    contractList: () => (db.ct || (db.ct = [
+      { name: '가짜상사', work: '기장대리', fee: 300000, day: '25', state: '서명완료', made: '2026-11-20 10:00', until: '2026-11-27 10:00', signed: '2026-11-21 09:00', url: '', autopay: true, id: 'a'.repeat(32) },
+      { name: '테스트식당', work: '세무고문', fee: 150000, day: '10', state: '발송', made: '2026-11-24 15:00', until: '2026-12-01 15:00', signed: '', url: 'https://example.test/sign/#tok1', autopay: false, id: 'b'.repeat(32) }])),
+    contractCreate: d => {
+      const L = MOCK.contractList(), url = 'https://example.test/sign/#new' + L.length;
+      L.unshift({ name: d.name, work: d.work, fee: d.fee, day: String(d.day), state: '발송', made: '방금', until: '7일 뒤', signed: '', url: url, autopay: !!d.autopay, id: 'c'.repeat(32) });
+      window.__ct = (window.__ct || []).concat([JSON.parse(JSON.stringify(d))]);
+      return { name: d.name, url: url };
     },
     minwonAsk: r => { /* 데모: 팀 서버 minwonAsk — 받은 요청은 '대기'로 목록에 */
       const L = db.mw || (db.mw = MOCK.minwonList()), rid = String(Date.now()).padEnd(17, '0').slice(0, 17);
