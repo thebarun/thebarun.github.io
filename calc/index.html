@@ -925,7 +925,8 @@ const TAXCALC = {
     ym,
     eiBiz,
     ia,
-    duru
+    duru,
+    famEx
   }) {
     const {
         R,
@@ -979,6 +980,17 @@ const TAXCALC = {
       w: 0,
       b: f10(pay * iaRate / 100)
     }];
+    if (famEx) {
+      Object.assign(rows[3], {
+        w: 0,
+        b: 0,
+        f: "가족(사업주와 동거 친족) — 제외"
+      });
+      Object.assign(rows[4], {
+        b: 0,
+        f: "가족(사업주와 동거 친족) — 제외"
+      });
+    }
     if (warn.length) rows.slice(0, 4).forEach(r => {
       r.f += ` — ${y}년 값, 확인 필요`;
     });
@@ -1063,7 +1075,8 @@ const TAXCALC = {
     kids,
     eiBiz = 0.0025,
     ia,
-    duru
+    duru,
+    famEx
   }) {
     const taxable = Math.max(0, (gross || 0) - (nontax || 0));
     const ins = TAXCALC.ins({
@@ -1071,7 +1084,8 @@ const TAXCALC = {
       ym,
       eiBiz,
       ia,
-      duru
+      duru,
+      famEx
     });
     const insW = ins.rows.slice(0, 4).map(r => ({
       t: r.t,
@@ -1107,7 +1121,8 @@ const TAXCALC = {
     kids,
     eiBiz,
     ia,
-    duru
+    duru,
+    famEx
   }) {
     if (!net || net <= 0) return null;
     const at = g => TAXCALC.pay({
@@ -1118,7 +1133,8 @@ const TAXCALC = {
       kids,
       eiBiz,
       ia,
-      duru
+      duru,
+      famEx
     });
     let lo = Math.max(0, Math.floor(net / 10)),
       hi = Math.ceil((net * 2 + 10000000) / 10);
@@ -3289,7 +3305,8 @@ function PayInsCalc() {
     kids: 0,
     eiBiz: 0.0025,
     ia: "",
-    duru: false
+    duru: false,
+    famEx: false
   });
   const up = k => v => setS({
     ...s,
@@ -3307,9 +3324,10 @@ function PayInsCalc() {
   const amt = (v, sign) => v ? `${sign}${won(v)}원` : "";
   const R = TAXCALC_RATES[r.y],
     pct = x => +(x * 100).toFixed(3);
-  const wRate = R.np / 2 + R.hi / 2 * (1 + R.ltc) + R.ei / 2,
+  const eiW = s.famEx ? 0 : R.ei / 2,
+    wRate = R.np / 2 + R.hi / 2 * (1 + R.ltc) + eiW,
     iaRate = (parseFloat(s.ia) || 0) / 100,
-    bRate = wRate + s.eiBiz + iaRate;
+    bRate = wRate + (s.famEx ? 0 : s.eiBiz + iaRate);
   const line = (t, f, w, b, opt = {}) => React.createElement("tr", {
     key: t,
     style: opt.bold ? {
@@ -3427,7 +3445,22 @@ function PayInsCalc() {
       width: "100%",
       textAlign: "right"
     }
-  })), React.createElement(DuruField, {
+  })), React.createElement(CalcField, {
+    label: "\uAC00\uC871(\uC0AC\uC5C5\uC8FC\uC640 \uB3D9\uAC70 \uCE5C\uC871)",
+    hint: "\uC6D0\uCE59\uC801\uC73C\uB85C \uADFC\uB85C\uC790\uB85C \uBCF4\uC9C0 \uC54A\uC544 \uACE0\uC6A9\xB7\uC0B0\uC7AC \uC81C\uC678(\uACE0\uC6A9\uB178\uB3D9\uBD80 \uC2E4\uBB34 \uAE30\uC900) \u2014 \uAD6D\uBBFC\uC5F0\uAE08\xB7\uAC74\uAC15\uBCF4\uD5D8\uC740 \uADF8\uB300\uB85C"
+  }, React.createElement("span", {
+    style: {
+      display: "flex",
+      gap: 6,
+      alignItems: "center",
+      fontSize: 13,
+      minHeight: 34
+    }
+  }, React.createElement("input", {
+    type: "checkbox",
+    checked: !!s.famEx,
+    onChange: e => up("famEx")(e.target.checked)
+  }), "\uACE0\uC6A9\xB7\uC0B0\uC7AC\uBCF4\uD5D8 \uC81C\uC678")), React.createElement(DuruField, {
     on: s.duru,
     set: up("duru"),
     ym: s.ym
@@ -3484,22 +3517,23 @@ function PayInsCalc() {
   }), send && React.createElement(PaySend, {
     title: "\uAE09\uC5EC \uACC4\uC0B0",
     onClose: () => setSend(false),
-    sub: `${ymKo(s.ym)} 지급분 · 월 총지급액 ${won(s.gross)}원(비과세 ${won(s.nontax || 0)}원 포함) · 공제대상가족 ${fam}명${kids ? `(8~20세 자녀 ${kids}명)` : ""}`,
+    line: `월 급여액 ${won(s.gross)}원${s.nontax ? `(비과세 ${won(s.nontax)}원 포함)` : ""} 기준`,
+    sub: `${ymKo(s.ym)} 지급분 · 월 총지급액 ${won(s.gross)}원(비과세 ${won(s.nontax || 0)}원 포함) · 공제대상가족 ${fam}명${kids ? `(8~20세 자녀 ${kids}명)` : ""}${s.famEx ? " · 가족(고용·산재 제외)" : ""}`,
     rows: [["근로자 공제", "", {
       head: true
-    }], ...r.insW.map(x => [x.t, wonSign(x.v)]), ["근로소득세", `${won(r.itax)}원`], ["지방소득세", `${won(r.local)}원`], ["공제 합계", `${won(r.ded)}원`], ["실수령액", `${won(r.net)}원`, {
+    }], ...r.insW.filter(x => x.v).map(x => [x.t, wonSign(x.v)]), ["근로소득세", `${won(r.itax)}원`], ["지방소득세", `${won(r.local)}원`], ["공제 합계", `${won(r.ded)}원`], ["실수령액", `${won(r.net)}원`, {
       big: true
     }], ["사업주 부담", "", {
       head: true
-    }], ...r.ins.rows.filter(x => x.b).map(x => [x.t, `${won(x.b)}원`]), ...(du && du.ok ? [["두루누리 지원", wonSign(-du.b)]] : []), ["사업주 총 인건비", `${won(r.cost)}원`, {
+    }], ...r.ins.rows.filter(x => x.b).map(x => [x.t, `${won(x.b)}원`]), ...(du && du.ok ? [["두루누리 지원", wonSign(-du.b)]] : []), [du && du.ok ? "4대보험 합계(두루누리 지원 뒤)" : "4대보험 합계", `${won(r.ins.b)}원`], ["사업주 총 인건비", `${won(r.cost)}원`, {
       big: true
     }]],
-    note: `※ ${r.y}년 4대보험 요율·근로소득 간이세액표 기준 예상 금액입니다. 공단 고지액·연말정산 결과와 조금 다를 수 있습니다.${du && du.ok ? " 두루누리 지원(국민연금·고용보험 80%)은 지원 대상으로 승인된 경우를 가정했습니다." : ""}${iaRate ? "" : " 산재보험(업종별 요율, 사업주 부담)은 빠져 있습니다."}`
+    note: `※ ${r.y}년 4대보험 요율·근로소득 간이세액표 기준 예상 금액입니다. 공단 고지액·연말정산 결과와 조금 다를 수 있습니다.${du && du.ok ? " 두루누리 지원(국민연금·고용보험 80%)은 지원 대상으로 승인된 경우를 가정했습니다." : ""}${s.famEx ? " 사업주와 동거하는 가족으로 보아 고용·산재보험을 뺐습니다." : iaRate ? "" : " 산재보험(업종별 요율, 사업주 부담)은 빠져 있습니다."}`
   }), React.createElement(NoteGrid, null, React.createElement(NoteItem, {
     t: "\uC694\uC728 (\uD574\uB9C8\uB2E4 \uBC14\uB01C)"
   }, "2026\uB144: \uAD6D\uBBFC\uC5F0\uAE08 9.5%(\uB178\uC0AC 4.75%\uC529) \xB7 \uAC74\uAC15\uBCF4\uD5D8 7.19% \xB7 \uC7A5\uAE30\uC694\uC591 \uAC74\uAC15\uBCF4\uD5D8\uB8CC\uC758 13.14% \xB7 \uACE0\uC6A9\uBCF4\uD5D8 \uC2E4\uC5C5\uAE09\uC5EC 1.8%(\uB178\uC0AC 0.9%\uC529). 2025\uB144: 9% \xB7 7.09% \xB7 12.95% \xB7 1.8%. (\uBCF4\uAC74\uBCF5\uC9C0\uBD80\xB7\uACE0\uC6A9\uB178\uB3D9\uBD80 \uACE0\uC2DC, \uD574\uB9C8\uB2E4 \uBC14\uB01C)"), React.createElement(NoteItem, {
     t: `총 부담률 (${r.y}년, 보수 대비)`
-  }, "\uADFC\uB85C\uC790 ", React.createElement("b", null, pct(wRate), "%"), "(\uAD6D\uBBFC\uC5F0\uAE08 ", pct(R.np / 2), " + \uAC74\uAC15 ", pct(R.hi / 2), " + \uC7A5\uAE30\uC694\uC591 ", pct(R.hi / 2 * R.ltc), " + \uACE0\uC6A9 ", pct(R.ei / 2), ") \xB7 \uC0AC\uC5C5\uC8FC ", React.createElement("b", null, pct(bRate), "%"), "(\uADFC\uB85C\uC790\uC640 \uAC19\uC740 4\uAC00\uC9C0 + \uACE0\uC6A9\uC548\uC815\xB7\uC9C1\uC5C5\uB2A5\uB825\uAC1C\uBC1C ", pct(s.eiBiz), iaRate ? ` + 산재 ${pct(iaRate)}` : ", 산재 별도", ") \u2014 \uC0C1\xB7\uD558\uD55C\xB7\uB05D\uC218 \uCC98\uB9AC \uC804 \uC694\uC728."), React.createElement(NoteItem, {
+  }, "\uADFC\uB85C\uC790 ", React.createElement("b", null, pct(wRate), "%"), "(\uAD6D\uBBFC\uC5F0\uAE08 ", pct(R.np / 2), " + \uAC74\uAC15 ", pct(R.hi / 2), " + \uC7A5\uAE30\uC694\uC591 ", pct(R.hi / 2 * R.ltc), s.famEx ? " · 고용 제외(가족)" : ` + 고용 ${pct(R.ei / 2)}`, ") \xB7 \uC0AC\uC5C5\uC8FC ", React.createElement("b", null, pct(bRate), "%"), s.famEx ? "(근로자와 같은 3가지 · 고용·산재 제외(가족))" : React.createElement(React.Fragment, null, "(\uADFC\uB85C\uC790\uC640 \uAC19\uC740 4\uAC00\uC9C0 + \uACE0\uC6A9\uC548\uC815\xB7\uC9C1\uC5C5\uB2A5\uB825\uAC1C\uBC1C ", pct(s.eiBiz), iaRate ? ` + 산재 ${pct(iaRate)}` : ", 산재 별도", ")"), " \u2014 \uC0C1\xB7\uD558\uD55C\xB7\uB05D\uC218 \uCC98\uB9AC \uC804 \uC694\uC728."), React.createElement(NoteItem, {
     t: "\uAD6D\uBBFC\uC5F0\uAE08 \uAE30\uC900\uC18C\uB4DD\uC6D4\uC561 \uD558\uD55C\xB7\uC0C1\uD55C"
   }, "2025.7.~2026.6. 40\uB9CC~637\uB9CC \uC6D0, 2026.7.~2027.6. 41\uB9CC~659\uB9CC \uC6D0(\uAD6D\uBBFC\uC5F0\uAE08\uACF5\uB2E8). \uCC9C \uC6D0 \uBBF8\uB9CC \uBC84\uB9BC."), React.createElement(NoteItem, {
     t: "\uAC74\uAC15\uBCF4\uD5D8 \uC6D4 \uBCF4\uD5D8\uB8CC \uC0C1\uD55C\xB7\uD558\uD55C"
@@ -3582,15 +3616,28 @@ function PayInsCalc() {
     }
   }, "\uD55C\uB3C4\uB294 \uAC1C\uC815\uB420 \uC218 \uC788\uC2B5\uB2C8\uB2E4."))));
 }
+const PAYSEND_TPL = "[{사무소}] {받는분}{제목} 안내입니다.\n\n{기준}\n\n{내용}\n\n{안내}";
+const PAYSEND_KEY = "taxdash_paysend_tpl";
+const paySendTplGet = () => {
+  try {
+    return localStorage.getItem(PAYSEND_KEY) || PAYSEND_TPL;
+  } catch (e) {
+    return PAYSEND_TPL;
+  }
+};
+const paySendFill = (tpl, f) => Object.keys(f).reduce((t, k) => t.split(`{${k}}`).join(f[k]), tpl).replace(/\n{3,}/g, "\n\n").trim();
 function PaySend({
   title,
   sub,
+  line,
   rows,
   note,
   onClose
 }) {
   const [copied, setCopied] = useState("");
   const [who, setWho] = useState("");
+  const [tpl, setTpl] = useState(paySendTplGet);
+  const [draft, setDraft] = useState(null);
   const copy = (txt, what) => {
     try {
       navigator.clipboard.writeText(txt);
@@ -3599,7 +3646,85 @@ function PaySend({
       setCopied("복사 실패");
     }
   };
-  const txt = [`[더바른 세무회계] ${who.trim() ? `${who.trim()} ` : ""}${title} 안내입니다.`, sub, "", ...rows.map(([t, v, o = {}]) => o.head ? `\n■ ${t}` : `${o.big ? "▶ " : "- "}${t} ${v}`), "", note].join("\n").replace(/\n{3,}/g, "\n\n");
+  const body = rows.map(([t, v, o = {}]) => o.head ? `\n■ ${t}` : `${o.big ? "▶ " : "- "}${t} ${v}`).join("\n").replace(/^\n+/, "");
+  const txt = paySendFill(tpl, {
+    받는분: who.trim() ? `${who.trim()} ` : "",
+    제목: title,
+    기준: line || sub || "",
+    내용: body,
+    안내: note || "",
+    사무소: "더바른 세무회계"
+  });
+  const saveTpl = v => {
+    if (!v.includes("{내용}")) {
+      setCopied("틀에 {내용} 이 없으면 계산 결과가 빠집니다 — {내용} 을 넣어 주세요");
+      return;
+    }
+    const own = v.trim() !== PAYSEND_TPL.trim();
+    try {
+      if (own) localStorage.setItem(PAYSEND_KEY, v);else localStorage.removeItem(PAYSEND_KEY);
+    } catch (e) {
+      setCopied("이 브라우저에 저장하지 못했습니다");
+      return;
+    }
+    setTpl(own ? v : PAYSEND_TPL);
+    setDraft(null);
+    setCopied(own ? "문구 틀을 저장했습니다 — 이 브라우저의 계산기 보내기에 모두 씀" : "처음 문구 틀로 되돌렸습니다");
+  };
+  const tplBox = draft === null ? React.createElement("button", {
+    style: {
+      ...tBtn(false),
+      alignSelf: "flex-start"
+    },
+    onClick: () => setDraft(tpl)
+  }, "\uBB38\uAD6C \uD2C0 \uBC14\uAFB8\uAE30(\uC800\uC7A5)") : React.createElement("div", {
+    style: {
+      display: "flex",
+      flexDirection: "column",
+      gap: 6,
+      borderTop: `1px solid ${C.line}`,
+      paddingTop: 10
+    }
+  }, React.createElement("div", {
+    style: {
+      fontSize: 13,
+      fontWeight: 600
+    }
+  }, "\uBB38\uAD6C \uD2C0 ", React.createElement("span", {
+    style: {
+      fontWeight: 400,
+      color: C.sub,
+      fontSize: 12
+    }
+  }, "{받는분} {제목} {기준} {내용} {안내} {사무소}", " \uB294 \uACC4\uC0B0\uD560 \uB54C \uCC44\uC6CC\uC9D1\uB2C8\uB2E4")), React.createElement("textarea", {
+    value: draft,
+    onChange: e => setDraft(e.target.value),
+    rows: 7,
+    style: {
+      ...tInput,
+      width: "100%",
+      boxSizing: "border-box",
+      fontSize: 13,
+      lineHeight: 1.6,
+      fontFamily: "inherit",
+      resize: "vertical"
+    }
+  }), React.createElement("div", {
+    style: {
+      display: "flex",
+      gap: 6,
+      flexWrap: "wrap"
+    }
+  }, React.createElement("button", {
+    style: tBtn(true),
+    onClick: () => saveTpl(draft)
+  }, "\uD2C0 \uC800\uC7A5"), React.createElement("button", {
+    style: tBtn(false),
+    onClick: () => saveTpl(PAYSEND_TPL)
+  }, "\uCC98\uC74C \uD2C0\uB85C"), React.createElement("button", {
+    style: tBtn(false),
+    onClick: () => setDraft(null)
+  }, "\uCDE8\uC18C")));
   return React.createElement(SendShell, {
     onClose: onClose,
     z: 1001,
@@ -3635,11 +3760,11 @@ function PaySend({
         whiteSpace: "nowrap"
       }
     }, v))), React.createElement(SendNote, null, note)),
-    text: React.createElement(DuesTextEditor, {
+    text: React.createElement(React.Fragment, null, React.createElement(DuesTextEditor, {
       key: txt,
       init: txt,
       copy: copy
-    }),
+    }), tplBox),
     tools: React.createElement("label", {
       style: {
         display: "flex",
