@@ -97,7 +97,8 @@
   .agree.allagree { background: var(--gray); border-radius: 14px; padding: 16px; font-size: 16px; margin-bottom: 4px; }
   .agree.allagree + .agree { border-top: 0; }
 
-  .padbox { position: relative; border-radius: 16px; background: var(--gray); height: 240px; touch-action: none;
+  body { overscroll-behavior-y: none; }
+  .padbox { position: relative; border-radius: 16px; background: var(--gray); height: 240px; touch-action: none; overscroll-behavior: contain;
     user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .padbox canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
   .padbox .hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #b0b8c1; font-size: 18px; font-weight: 600; pointer-events: none; }
@@ -527,6 +528,7 @@
   function sizePad() {
     var r = pad.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
     if (!r.width) return;
+    if (pad.width === Math.round(r.width * dpr) && pad.height === Math.round(r.height * dpr)) return;
     pad.width = Math.round(r.width * dpr); pad.height = Math.round(r.height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     redraw();
@@ -563,6 +565,9 @@
     redraw();
   });
   function end() { if (cur) { cur = null; updateNext(); } }
+  /* 서명하는 동안 화면이 위아래로 움직이지 않게(touch-action 을 무시하는 브라우저 대비, 2026-11-26) */
+  ['touchstart', 'touchmove'].forEach(function (t) { pad.addEventListener(t, function (e) { if (e.cancelable) e.preventDefault(); }, { passive: false }); });
+  document.addEventListener('touchmove', function (e) { if (cur && e.cancelable) e.preventDefault(); }, { passive: false });
   pad.addEventListener('pointerup', end);
   pad.addEventListener('pointercancel', end);
   $('clear').addEventListener('click', function () { strokes = []; redraw(); });
