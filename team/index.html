@@ -416,6 +416,8 @@ button.pj-task:disabled{opacity:.6}
 .cd-top{display:flex;justify-content:flex-end;padding:8px 8px 0;background:var(--bg)}
 .cd-top .dlg-x{width:44px;height:44px;padding:0}
 .cd-body{overflow-y:auto;padding:0 16px 24px;-webkit-overflow-scrolling:touch}
+dialog,.cd-body{overscroll-behavior:contain}
+html:has(dialog[open]),html:has(dialog[open]) body{overscroll-behavior-y:none} /* 창이 열린 동안 당겨서 새로고침 막음 — 창이 사라졌음(2026-11-27) */
 .cd-head{padding:4px 4px 16px}
 .cd-head h2{margin:0;font-size:22px;font-weight:700;line-height:1.35;word-break:break-all}
 .cd-head p{margin:4px 0 0;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
@@ -458,7 +460,8 @@ button.pj-task:disabled{opacity:.6}
 .mw-chk{display:flex;gap:8px;align-items:center;font-size:14px;margin:4px 0 12px}
 .mw-sec .mp-btn{width:100%}
 .mw-note{font-size:12px;color:var(--muted);margin:8px 0 0}
-.mw-h{margin-top:16px}
+.mw-h{margin-top:16px;display:flex;align-items:center;gap:6px}
+.mw-ref{margin-left:auto;border:1px solid rgba(127,127,127,.35);background:none;border-radius:999px;padding:4px 10px;font:inherit;font-size:13px;font-weight:500;color:var(--muted)} /* 이 패널 기록만 새로(2026-11-27) */
 .mw-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .mw-list li{background:var(--bg);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
 .mw-list li.empty{background:none;padding:4px 0;color:var(--muted);font-size:13px}
@@ -2445,7 +2448,7 @@ function mwSection(b){
     + '<p class="ce-err" id="mwErr" hidden></p>'
     + '<button type="button" class="mp-btn" data-mw-go>성수서버에 발급 요청</button>'
     + '<p class="mw-note">성수서버가 홈택스에서 신청·발급합니다(보통 2~5분). 소득금액증명·개인 납부내역은 대표자 주민번호가 필요해 PC 민원증명 창에서 합니다.</p>'
-    + '<h3 class="mw-h">발급 기록 <small style="font-weight:400;color:var(--muted)">휴대폰·PC 모두</small></h3><ul class="mw-list" id="mwList">' + mwRows(b) + '</ul></section>';
+    + '<h3 class="mw-h">발급 기록 <small style="font-weight:400;color:var(--muted)">휴대폰·PC 모두</small><button type="button" class="mw-ref" data-srv-ref="mw">↻ 새로고침</button></h3><ul class="mw-list" id="mwList">' + mwRows(b) + '</ul></section>';
 }
 function moreRows(k, b, L, fn){ /* 기록은 최근 5건만, [더 보기]로 전부 — 2026-11-20 요청(기록이 길어지면 화면이 길어짐) */
   const all = (CL.more || {})[k + b], show = all ? L : L.slice(0, 5);
@@ -2457,16 +2460,21 @@ function mwRows(b){
   if (!L.length) return '<li class="empty">아직 발급 기록이 없습니다.</li>';
   return moreRows('mw', b, L, x => '<li><div class="mw-top"><b>' + esc(x.doc || '') + '</b><span class="mw-st ' + (MW_ST[x.state] || 'run') + '">' + esc(x.state || '') + '</span></div>'
     + '<small>' + esc([x.period, nmT(x.by || ''), x.done || x.at].filter(Boolean).join(' · ')) + '</small>'
-    + (x.msg && x.state !== '발급' ? '<small>' + esc(x.msg) + '</small>' : '')
+    + (x.msg && !/^\d+장 발급$/.test(x.msg) ? '<small>' + esc(x.msg) + '</small>' : '')
     + (x.files || []).map(fl => '<button type="button" class="mp-btn ghost mw-file" data-mw-file="' + esc(fl.f) + '" data-mw-name="' + esc(fl.name || fl.f) + '">PDF 열기 · ' + esc(fl.name || fl.f) + '</button>').join('')
+    + (mwRe(x) ? '<button type="button" class="mp-btn ghost mw-file" data-mw-re="' + esc(x.ref || x.rid) + '" data-mw-doc="' + mwRe(x) + '">출력만 다시</button>' : '')
     + '</li>');
+}
+function mwRe(x){ /* [출력만 다시]를 보일 줄 → 종류 코드: 접수는 됐는데 원본 PDF 를 못 받은 줄(성수서버 re = 그런 기록 수, 예전 줄은 상태·문구로) */
+  if (!(x.re > 0 || x.state === '출력 확인 필요' || x.state === '접수' || /출력 확인 필요/.test(x.msg || ''))) return '';
+  const d = MW_M.find(m => m[1] === x.doc); return d ? d[0] : '';
 }
 async function mwLoad(b){
   const M = CL.mwList || (CL.mwList = {});
   try { M[b] = (await call('minwonList', b)) || []; } catch (e) { M[b] = []; fail(e); }
   const el = $('#mwList'); if (el && CL.cur && CL.cur.bsno === b) el.innerHTML = mwRows(b);
   clearTimeout(CL.mwT);
-  if (M[b].some(x => x.state === '대기' || x.state === '발급 중')) CL.mwT = setTimeout(() => { if ($('#clientDlg').open && CL.cur && CL.cur.bsno === b && (CL.mwOpen || {})[b]) mwLoad(b); }, 20000); /* 끝날 때까지 20초마다 */
+  if (M[b].some(x => x.state === '대기' || x.state === '발급 중')) CL.mwT = setTimeout(() => { if ($('#clientDlg').open && CL.cur && CL.cur.bsno === b && (CL.mwOpen || {})[b]) mwLoad(b); }, 8000); /* 끝날 때까지 8초마다(2026-11-27 속도 — 20초) */
 }
 function mwRead(){
   const F = mwF();
@@ -2490,6 +2498,13 @@ async function mwGo(btn){
   try { await callOnce('minwonAsk', { bsno: c.bsno, doc: F.doc, opts: opts, name: clName(c), label: label }); toast('성수서버에 보냈습니다 — 발급되면 아래 기록에 PDF 가 생깁니다'); await mwLoad(c.bsno); }
   catch (e) { err(errText(e) || '보내지 못했습니다.'); }
   btn.disabled = false; btn.textContent = old;
+}
+async function mwReprint(btn){ /* 출력만 다시(2026-11-27 요청) — 다시 신청하지 않고 성수서버가 홈택스 처리결과에서 원본 PDF 만(PC [출력만 다시]와 같음) */
+  const c = CL.cur; if (!c) return;
+  if (!confirm(clName(c) + ' — 출력만 다시\n\n다시 신청하지 않고, 성수서버가 홈택스 처리결과에서 원본 PDF 만 받습니다. 보낼까요?')) return;
+  btn.disabled = true; const old = btn.textContent; btn.textContent = '보내는 중…';
+  try { await callOnce('minwonReprint', { bsno: c.bsno, ref: btn.dataset.mwRe, doc: btn.dataset.mwDoc, name: clName(c) }); toast('성수서버에 보냈습니다 — 받으면 기록에 PDF 가 생깁니다'); await mwLoad(c.bsno); }
+  catch (e) { btn.disabled = false; btn.textContent = old; fail(e); }
 }
 async function mwFile(btn){
   btn.disabled = true; const old = btn.textContent; btn.textContent = '받는 중…';
@@ -2516,7 +2531,7 @@ function pnSection(b){
     + mwRange('기간', mwSel('pnM1', mo, F.m1), mwSel('pnM2', mo, F.m2))
     + '<p class="ce-err" id="pnErr" hidden></p>'
     + '<button type="button" class="mp-btn" data-pn-go>성수서버에 수집 요청</button>'
-    + '<h3 class="mw-h">수집 기록</h3><ul class="mw-list" id="pnList">' + pnRows(b) + '</ul></section>';
+    + '<h3 class="mw-h">수집 기록<button type="button" class="mw-ref" data-srv-ref="pn">↻ 새로고침</button></h3><ul class="mw-list" id="pnList">' + pnRows(b) + '</ul></section>';
 }
 function pnRows(b){
   const L = (CL.pnList || {})[b];
@@ -2540,7 +2555,7 @@ async function pnLoad(b){
   try { M[b] = (await call('minwonList', b, 'pnl')) || []; } catch (e) { M[b] = []; fail(e); }
   const el = $('#pnList'); if (el && CL.cur && CL.cur.bsno === b) el.innerHTML = pnRows(b);
   clearTimeout(CL.pnT);
-  if (M[b].some(x => x.state === '대기' || x.state === '수집 중')) CL.pnT = setTimeout(() => { if ($('#clientDlg').open && CL.cur && CL.cur.bsno === b && (CL.pnOpen || {})[b]) pnLoad(b); }, 20000); /* 끝날 때까지 20초마다 */
+  if (M[b].some(x => x.state === '대기' || x.state === '수집 중')) CL.pnT = setTimeout(() => { if ($('#clientDlg').open && CL.cur && CL.cur.bsno === b && (CL.pnOpen || {})[b]) pnLoad(b); }, 8000); /* 끝날 때까지 8초마다(2026-11-27 속도 — 20초) */
 }
 function pnRead(){
   const F = CL.pnF || (CL.pnF = pnF());
@@ -2568,7 +2583,7 @@ function duSection(b){
     + '<p class="mw-note" style="margin:0 0 10px">성수서버가 홈택스 고지·체납·환급금 화면을 사업자번호로 조회합니다(조회만, 보통 1~3분). 결과는 아래에 바로 보이고 PC 고지·체납 탭에도 반영됩니다. 납부 안내 링크는 위 \'보낼 수 있는 링크\'에서 만듭니다.</p>'
     + '<p class="ce-err" id="duErr" hidden></p>'
     + '<button type="button" class="mp-btn" data-du-go>성수서버에 조회 요청</button>'
-    + '<h3 class="mw-h">조회 기록</h3><ul class="mw-list" id="duList">' + duRows(b) + '</ul></section>';
+    + '<h3 class="mw-h">조회 기록<button type="button" class="mw-ref" data-srv-ref="du">↻ 새로고침</button></h3><ul class="mw-list" id="duList">' + duRows(b) + '</ul></section>';
 }
 function duRows(b){
   const L = (CL.duList || {})[b];
@@ -2593,7 +2608,7 @@ async function duLoad(b){
   try { M[b] = (await call('minwonList', b, 'dues')) || []; } catch (e) { M[b] = []; fail(e); }
   const el = $('#duList'); if (el && CL.cur && CL.cur.bsno === b) el.innerHTML = duRows(b);
   clearTimeout(CL.duT);
-  if (M[b].some(x => x.state === '대기' || x.state === '조회 중')) CL.duT = setTimeout(() => { if ($('#clientDlg').open && CL.cur && CL.cur.bsno === b && (CL.duOpen || {})[b]) duLoad(b); }, 20000); /* 끝날 때까지 20초마다 */
+  if (M[b].some(x => x.state === '대기' || x.state === '조회 중')) CL.duT = setTimeout(() => { if ($('#clientDlg').open && CL.cur && CL.cur.bsno === b && (CL.duOpen || {})[b]) duLoad(b); }, 8000); /* 끝날 때까지 8초마다(2026-11-27 속도 — 20초) */
 }
 async function duGo(btn){
   const c = CL.cur; if (!c) return;
@@ -2639,6 +2654,8 @@ async function pnRep(btn){ /* 손익 수집 뒤 그 기간 손익보고서 링�
     const done = $('#cdBody .mp-done'); if (done) done.scrollIntoView({ block: 'center' });
   } catch (e) { btn.disabled = false; btn.textContent = '손익보고서 링크 만들기'; fail(e); }
 }
+const SRV_LOAD = { mw: mwLoad, hx: hxLoad, pn: pnLoad, du: duLoad };
+const srvOpenKind = b => ['mw', 'hx', 'pn', 'du'].find(k => (CL[k + 'Open'] || {})[b]) || '';
 function srvToggle(k){ /* 성수서버 요청 패널(민원증명·홈택스 조회·손익 수집)은 한 번에 하나만 — 2026-11-20 'ui 사용성 개선'(여러 개가 아래로 쌓였음) */
   const b = CL.cur.bsno, S = { mw: CL.mwOpen || (CL.mwOpen = {}), hx: CL.hxOpen || (CL.hxOpen = {}), pn: CL.pnOpen || (CL.pnOpen = {}), du: CL.duOpen || (CL.duOpen = {}) }, on = !S[k][b];
   Object.keys(S).forEach(x => { S[x][b] = false; });
@@ -2657,7 +2674,7 @@ function hxSection(b){
     + '<p class="mw-note" style="margin:0 0 10px">성수서버가 홈택스 수임사업자 기본사항·수임납세자 화면을 조회합니다(조회만, 보통 1~3분). 결과는 아래에 바로 보이고, 거래처 정보에는 PC 대시보드가 1분 안에 반영합니다 — 메모·기장료·홈택스 아이디 등은 안 바뀝니다.</p>'
     + '<p class="ce-err" id="hxErr" hidden></p>'
     + '<button type="button" class="mp-btn" data-hx-go>성수서버에 조회 요청</button>'
-    + '<h3 class="mw-h">조회 기록</h3><ul class="mw-list" id="hxList">' + hxRows(b) + '</ul></section>';
+    + '<h3 class="mw-h">조회 기록<button type="button" class="mw-ref" data-srv-ref="hx">↻ 새로고침</button></h3><ul class="mw-list" id="hxList">' + hxRows(b) + '</ul></section>';
 }
 function hxRows(b){
   const L = (CL.hxList || {})[b];
@@ -2678,7 +2695,7 @@ async function hxLoad(b){
   try { M[b] = (await call('minwonList', b, 'hxinfo')) || []; } catch (e) { M[b] = []; fail(e); }
   const el = $('#hxList'); if (el && CL.cur && CL.cur.bsno === b) el.innerHTML = hxRows(b);
   clearTimeout(CL.hxT);
-  if (M[b].some(x => x.state === '대기' || x.state === '조회 중')) CL.hxT = setTimeout(() => { if ($('#clientDlg').open && CL.cur && CL.cur.bsno === b && (CL.hxOpen || {})[b]) hxLoad(b); }, 20000); /* 끝날 때까지 20초마다 */
+  if (M[b].some(x => x.state === '대기' || x.state === '조회 중')) CL.hxT = setTimeout(() => { if ($('#clientDlg').open && CL.cur && CL.cur.bsno === b && (CL.hxOpen || {})[b]) hxLoad(b); }, 8000); /* 끝날 때까지 8초마다(2026-11-27 속도 — 20초) */
 }
 async function hxGo(btn){
   const c = CL.cur; if (!c) return;
@@ -2760,7 +2777,7 @@ function openClient(b){
     + (f['메모'] ? '<div class="cd-memo"><span>메모</span>' + esc(f['메모']) + '</div>' : '')
     + secs
     + '<p class="cd-foot">' + (c.by ? '마지막 수정 ' + esc(nmT(c.by)) + ' · ' + esc(new Date(c.updated).toLocaleDateString('ko-KR')) + '<br>' : '') + 'PC 세무대시보드와 같은 자료입니다 — [수정]으로 고치면 PC 에도 반영됩니다.</p>';
-  const d = $('#clientDlg'); if (!d.open) { d.showModal(); $('#cdBody').scrollTop = 0; }
+  const d = $('#clientDlg'); if (!d.open) { d.showModal(); $('#cdBody').scrollTop = 0; const k = srvOpenKind(b); if (k) SRV_LOAD[k](b); } /* 다시 열면 열린 패널 기록을 새로 — 예전 기록이 그대로 보였음(2026-11-27) */
   if (CL.out[b] && CL.box[b] === undefined) mpLoad(b);
 }
 $('#clQ').addEventListener('input', e => { CL.q = e.target.value; renderClients(); });
@@ -2777,6 +2794,11 @@ $('#cdBody').addEventListener('click', async e => {
   const pg = e.target.closest('[data-pn-go]'); if (pg) { pnGo(pg); return; }
   const pr = e.target.closest('[data-pn-rep]'); if (pr) { pnRep(pr); return; }
   const dp = e.target.closest('[data-du-pay]'); if (dp) { duPay(dp); return; }
+  const rf = e.target.closest('[data-srv-ref]'); if (rf && CL.cur) { /* 이 패널 기록만 새로(2026-11-27 '전체 새로고침이 아니라 그 창 안에서만') */
+    const k = rf.dataset.srvRef, b4 = CL.cur.bsno; rf.disabled = true; rf.textContent = '받는 중…';
+    await SRV_LOAD[k](b4); toast('이 창의 기록만 새로 받았습니다');
+    const r4 = $('#cdBody [data-srv-ref="' + k + '"]'); if (r4) { r4.disabled = false; r4.textContent = '↻ 새로고침'; } return; }
+  const mr = e.target.closest('[data-mw-re]'); if (mr) { mwReprint(mr); return; }
   const mf = e.target.closest('[data-mw-file]'); if (mf) { mwFile(mf); return; }
   if (e.target.closest('[data-ce-edit]') && CL.cur) { CL.edit = CL.cur.bsno; openClient(CL.cur.bsno); $('#cdBody').scrollTop = 0; return; }
   if (e.target.closest('[data-ce-cancel]')) { const b0 = CL.edit; CL.edit = null; if (b0 && b0 !== '+') openClient(b0); else $('#clientDlg').close(); return; }
@@ -2807,6 +2829,27 @@ $('#cdBody').addEventListener('change', e => { /* 손익 기간을 바꾸면 그
   else if (e.target.id === 'mpVat') CL.pick[b] = { p: +$('#mpPer').value, v: +e.target.value };
 });
 $('#clientDlg').addEventListener('close', () => { CL.cur = null; CL.edit = null; });
+document.addEventListener('visibilitychange', () => { /* PDF 보기·카톡에서 돌아오면 열린 패널 기록을 바로 새로 — 밖에 있는 동안 20초 타이머가 멈춤 */
+  const c = CL.cur; if (document.visibilityState !== 'visible' || !c || CL.edit || !$('#clientDlg').open) return;
+  const k = srvOpenKind(c.bsno); if (k) SRV_LOAD[k](c.bsno);
+});
+/* 보던 곳 되살리기(2026-11-27 요청 '작업하고나면 창이 사라지거나 새로고침해야만 보임'): 휴대폰이 페이지를 다시 읽어도(당겨서 새로고침·메모리 부족으로 탭을 다시 읽음)
+   보던 화면·거래처 창·열린 성수서버 패널로 돌아옴 — 이 탭에만(sessionStorage), 1시간 안, 수정 중인 창은 안 되살림 */
+const RESUME = 'tdb.resume.' + BOOT.key;
+function resumeSave(){
+  try { const c = $('#clientDlg').open && !CL.edit && CL.cur; sessionStorage.setItem(RESUME, JSON.stringify({ v: S.view, b: c ? c.bsno : '', k: c ? srvOpenKind(c.bsno) : '', t: Date.now() })); } catch (e) {}
+}
+window.addEventListener('pagehide', resumeSave);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') resumeSave(); });
+async function resumeLoad(){
+  let r = null; try { r = JSON.parse(sessionStorage.getItem(RESUME) || 'null'); sessionStorage.removeItem(RESUME); } catch (e) { return; }
+  if (!r || !(Date.now() - r.t < 3600000)) return;
+  if (r.b) { await loadClients(false); if (!(CL.list || []).some(x => x.bsno === r.b)) r.b = ''; }
+  if (r.v && r.v !== 'home' && VIEW[r.v]) go(r.v);
+  if (!r.b) return;
+  if (SRV_LOAD[r.k]) (CL[r.k + 'Open'] || (CL[r.k + 'Open'] = {}))[r.b] = true;
+  openClient(r.b); /* 열린 패널 기록도 여기서 받음 */
+}
 
 // ───── 프로젝트(2026-11-21 대표님 요청) — PC 대시보드 '프로젝트'(건별 수임 용역)를 보기만. PC 가 팀 서버에 보낸 사본(prjList)이라 등록·수정은 PC 에서.
 //       상태·청구 합계·입금·마감 계산은 PC 화면(41_프로젝트.jsx 의 prjTotal·prjPaid·prjSoon·prjUnpaid·prjNoInv)과 같게 ─────
@@ -3054,7 +3097,7 @@ setInterval(idleCheck, 60000);
 window.__teamIdle = { check: idleCheck }; // 시험용
 // 지난번 연결 문제로 못 한 저장은 열자마자 다시 시도 (권한 문제 등은 그대로 두고 알림만)
 revive(true); saveOut();
-if (S.token) { restoreSnap(); load(false); pump(); startLeave(); loadProjects(false, true); } else showLogin();
+if (S.token) { restoreSnap(); load(false); pump(); startLeave(); loadProjects(false, true); resumeLoad(); } else showLogin();
 renderSaveBar();
 
 // ───── 데모 데이터 (구글 밖에서 열었을 때만 사용) ─────
@@ -3167,6 +3210,12 @@ function initMock(){
       window.__mwAsk = (window.__mwAsk || []).concat([JSON.parse(JSON.stringify(r))]);
       return { rid: rid };
     },
+    minwonReprint: r => { /* 데모: 팀 서버 minwonReprint — 출력만 다시 요청도 '대기'로 목록에 */
+      const L = db.mw || (db.mw = MOCK.minwonList()), rid = String(Date.now() + 7).padEnd(17, '0').slice(0, 17), d = L.find(x => x.rid === r.ref) || {};
+      L.unshift({ rid: rid, bs: r.bsno, name: r.name, doc: d.doc || '', period: '출력만 다시', by: '대표', at: '2026-11-27 09:30', state: '대기', msg: '성수서버가 받기를 기다리는 중', files: [], kind: 'reprint', ref: r.ref });
+      window.__mwRe = (window.__mwRe || []).concat([JSON.parse(JSON.stringify(r))]);
+      return { rid: rid };
+    },
     hxinfoAsk: r => { /* 데모: 팀 서버 hxinfoAsk */
       const L = db.hx || (db.hx = MOCK.minwonList(null, 'hxinfo')), rid = String(Date.now()).padEnd(17, '0').slice(0, 17);
       L.unshift({ rid: rid, kind: 'hxinfo', bs: r.bsno, name: r.name, doc: '홈택스 정보조회', by: BOOT.me, at: '방금', state: '대기', msg: '성수서버가 받기를 기다리는 중(보통 1~2분)', files: [] });
@@ -3192,6 +3241,7 @@ function initMock(){
     },
     minwonList: (b, kind) => (kind === 'dues' ? db.du || [{ rid: '20261115090000321', kind: 'dues', bs: '1234567890', name: '한빛상사', doc: '고지·체납 조회', by: '대표', at: '2026-11-15 09:00', done: '2026-11-15 09:02', state: '조회 완료', msg: '고지 1건 · 체납 1건 · 환급금 0건', files: [],
       result: { queried: '2026-11-15 09:02', pay: 2, parts: { notice: { n: 1, amt: 554000 }, arrears: { n: 1, amt: 120000 }, refund: { n: 0 } }, items: [{ k: '고지', title: '2025년2기 부가가치세 확정', amt: 554000, due: '2026-01-26' }, { k: '체납', title: '2025년 종합소득세', amt: 120000, due: '2025-06-02' }] } }] : kind === 'pnl' ? db.pn || [{ rid: '20261116100000789', kind: 'pnl', bs: '1234567890', name: '한빛상사', doc: '손익자료 수집', period: '2026년 1~10월', by: '대표', at: '2026-11-16 10:00', done: '2026-11-16 10:04', state: '수집 완료', msg: '손익자료 1곳 반영 · 사장님 앱: 성수서버가 올림', files: [], result: { sum: { sales: 123456789, costs: 98765432, miss: ['202610'] }, rep: 1 } }] : kind === 'hxinfo' ? db.hx || [{ rid: '20261117150000456', kind: 'hxinfo', bs: '1234567890', name: '한빛상사', doc: '홈택스 정보조회', by: '대표', at: '2026-11-17 15:00', done: '2026-11-17 15:02', state: '조회 완료', msg: 'PC 대시보드가 거래처 정보에 1분 안에 반영합니다(PC 와 같은 규칙)', files: [], result: { queried: '2026-11-17 15:02', f: { '사업자상태': '계속사업자', '수임구분': '수임', '사업장관할서': '성동세무서', '개업연월일': '2019/03/02' } } }] : db.mw || [{ rid: '20261118093000123', bs: '1234567890', name: '한빛상사', doc: '부가가치세 과세표준증명', period: '2025년 1기 ~ 2025년 2기', by: '대표', at: '2026-11-18 09:30', done: '2026-11-18 09:33', state: '발급', msg: '1장 발급', files: [{ f: '20261118093000123_1.pdf', name: '부가가치세 과세표준증명_김한빛.pdf' }] },
+      { rid: '20261117100000456', bs: '1234567890', name: '한빛상사', doc: '납세증명서', period: '기타 목적', by: '대표', at: '2026-11-17 10:00', done: '2026-11-17 10:03', state: '출력 확인 필요', msg: '접수됨 — 원본 PDF 를 받지 못함', files: [], re: 1 },
       { rid: 'pc20261110140000_1234567890_tax', kind: 'pc', bs: '1234567890', name: '한빛상사', doc: '납세증명서', period: '', by: 'PC 발급', at: '2026-11-10 14:00', done: '2026-11-10 14:00', state: '발급', msg: '', files: [{ f: 'pc20261110140000_1234567890_tax.pdf', name: '납세증명서_김한빛.pdf' }] }])
       .filter(x => !b || String(x.bs).slice(0, 10) === String(b).slice(0, 10)),
     minwonFile: f => ({ b64: btoa('%PDF-1.4 demo ' + f) }),
