@@ -566,7 +566,15 @@ body[data-cur="calc"] .wrap{padding-bottom:0}
   <!-- 홈(2026-11-21): 오늘 볼 것만 — 내 업무 요약·급한 업무 3건, 다가오는 일정 3건, 아래 탭에 없는 화면 바로가기 -->
   <div id="homeView">
     <p class="home-who"><b id="today"></b> · <span id="title">팀 대시보드</span></p>
-    <!-- 바로가기 4칸은 홈 맨 위(2026-11-21 대표님 요청 — 처음엔 맨 아래였음) -->
+    <!-- 2026-11-29 PC 첫 화면과 같은 순서(사용자 요청): 오늘 볼 일 숫자 → 바로가기 → 내 할 일 급한 3건 → 다가오는 일정 (예전: 바로가기가 맨 위) -->
+    <section class="card" aria-labelledby="hHomeStat">
+      <div class="card-head"><h2 id="hHomeStat">오늘 볼 일</h2></div>
+      <div class="stats" aria-label="업무 요약">
+        <button class="stat" data-stat="in" type="button"><b id="sIn">–</b><span>받은 지시</span></button>
+        <button class="stat" data-stat="open" type="button"><b id="sOpen">–</b><span>진행 중</span></button>
+        <button class="stat" data-stat="due" type="button"><b id="sDue">–</b><span>오늘·지남</span></button>
+      </div>
+    </section>
     <nav class="tiles" aria-label="바로가기">
       <button type="button" class="tile" data-view="proj"><span class="ic teal"><svg class="i"><use href="#i-brief"/></svg></span><b>프로젝트</b><small id="hPj">수임 용역</small></button>
       <button type="button" class="tile" data-view="memo"><span class="ic orange"><svg class="i"><use href="#i-note"/></svg></span><b>메모</b><small><span id="sMemo">–</span>개</small></button>
@@ -574,12 +582,7 @@ body[data-cur="calc"] .wrap{padding-bottom:0}
       <button type="button" class="tile" data-view="calc"><span class="ic teal"><svg class="i"><use href="#i-calc"/></svg></span><b>계산기</b><small>세금 계산</small></button>
     </nav>
     <section class="card" aria-labelledby="hHomeTasks">
-      <div class="card-head"><h2 id="hHomeTasks">내 업무</h2><div class="right"><button type="button" class="more-link" data-view="work">전체 보기<svg class="i"><use href="#i-chev"/></svg></button></div></div>
-      <div class="stats" aria-label="업무 요약">
-        <button class="stat" data-stat="in" type="button"><b id="sIn">–</b><span>받은 지시</span></button>
-        <button class="stat" data-stat="open" type="button"><b id="sOpen">–</b><span>진행 중</span></button>
-        <button class="stat" data-stat="due" type="button"><b id="sDue">–</b><span>오늘·지남</span></button>
-      </div>
+      <div class="card-head"><h2 id="hHomeTasks">내 할 일</h2><div class="right"><button type="button" class="more-link" data-view="work">전체 보기<svg class="i"><use href="#i-chev"/></svg></button></div></div>
       <ul class="home-list" id="homeTasks"></ul>
     </section>
     <section class="card" aria-labelledby="hHomeEv">
