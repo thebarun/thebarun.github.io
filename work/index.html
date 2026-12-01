@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-3L1DsE0oUkJHKw7iX+83zkufZTTZqjhUje3/78g+qFQ='; style-src 'unsafe-inline'; img-src data:; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-6Fsd8XrZMFlCJw8mD/d0fihEyTg0fR/aKGbbTBHGuo8='; style-src 'unsafe-inline'; img-src data:; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>더바른 세무회계 근무 기록</title>
@@ -540,16 +540,20 @@ function renderOwner() {
   var y = +S.ym.slice(0, 4), m = +S.ym.slice(5, 7);
   function moveYm(n) { var d = new Date(y, m - 1 + n, 1); S.ym = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); S.edit = null; S.rev = ""; load(); }
   var mw = TAXCALC_MINWAGE[y], low = false; /* 그 해 시간급 최저임금(고용노동부 고시) — 대시보드 계산기와 같은 표 */
+  var cl = (v.closed || {})[S.ym]; /* 사무소가 마감한 달(2026-12-01) — 마감 때 시급·설정으로 계산, 시각 고치기 없음 */
+  function wOf(e) { return cl && cl.w && cl.w[e.id] != null ? cl.w[e.id] : e.wage; }
   var pay = live.concat(gone).map(function (e) {
-    if (mw && e.wage && e.wage < mw) low = true;
-    var r = attendCalc(v.days.filter(function (d) { return d.emp === e.id; }), S.ym, e.wage, v.five, v.brk, HOLIDAYS, today, true);
-    return el("tr", {}, [el("td", { text: e.name + (r.missing ? " · 퇴근 빠짐 " + r.missing + "일" : "") }), el("td", { class: "r num", style: mw && e.wage && e.wage < mw ? "color:var(--warn);font-weight:600" : null, text: won(e.wage) }), el("td", { class: "r num", "data-hours": "" }, [attH2(r.work) + "시간"].concat(attH2(r.raw) !== attH2(r.work) ? [" ", el("span", { class: "sub nw", style: "font-size:12px", text: "(실제 " + attH2(r.raw) + ")" })] : [])), el("td", { class: "r num", text: won(r.total) + "원" })]);
+    var w = wOf(e);
+    if (mw && w && w < mw) low = true;
+    var r = attendCalc(v.days.filter(function (d) { return d.emp === e.id; }), S.ym, w, cl ? cl.five : v.five, cl ? cl.brk : v.brk, HOLIDAYS, today, true);
+    return el("tr", {}, [el("td", { text: e.name + (r.missing ? " · 퇴근 빠짐 " + r.missing + "일" : "") }), el("td", { class: "r num", style: mw && w && w < mw ? "color:var(--warn);font-weight:600" : null, text: won(w) }), el("td", { class: "r num", "data-hours": "" }, [attH2(r.work) + "시간"].concat(attH2(r.raw) !== attH2(r.work) ? [" ", el("span", { class: "sub nw", style: "font-size:12px", text: "(실제 " + attH2(r.raw) + ")" })] : [])), el("td", { class: "r num", text: won(r.total) + "원" })]);
   });
   app.appendChild(el("div", { class: "card" }, [
     el("div", { class: "ym" }, [el("button", { type: "button", class: "btn sm", "aria-label": "이전 달", onclick: function () { moveYm(-1); }, text: "‹" }), el("h2", { style: "margin:0", text: y + "년 " + m + "월" }), el("button", { type: "button", class: "btn sm", "aria-label": "다음 달", onclick: function () { moveYm(1); }, text: "›" })]),
+    cl ? el("div", { class: "note", "data-closed": "", style: "margin-top:10px;background:#E8F3F1;color:var(--ink);border-radius:12px;padding:10px 12px", text: "🔒 " + m + "월은 사무소가 마감했습니다(원천세 신고). 출퇴근 시각을 바꿀 수 없고, 급여는 마감 때 시급·설정으로 계산합니다. 바꿀 일은 사무소에 연락해 주십시오." }) : null,
     el("div", { class: "form", style: "margin:12px 0" }, [
-      el("label", { class: "chk" }, [el("input", { type: "checkbox", checked: v.five, disabled: S.busy, onchange: function () { ownerSave({ op: "cfg", five: this.checked, brk: v.brk }, "설정을 바꿨습니다."); } }), "5인 이상 사업장"]),
-      el("label", { class: "chk" }, [el("input", { type: "checkbox", checked: v.brk, disabled: S.busy, onchange: function () { ownerSave({ op: "cfg", five: v.five, brk: this.checked }, "설정을 바꿨습니다."); } }), "휴게시간 빼기"])
+      el("label", { class: "chk" }, [el("input", { type: "checkbox", checked: cl ? cl.five : v.five, disabled: S.busy || !!cl, onchange: function () { ownerSave({ op: "cfg", five: this.checked, brk: v.brk }, "설정을 바꿨습니다."); } }), "5인 이상 사업장"]),
+      el("label", { class: "chk" }, [el("input", { type: "checkbox", checked: cl ? cl.brk : v.brk, disabled: S.busy || !!cl, onchange: function () { ownerSave({ op: "cfg", five: v.five, brk: this.checked }, "설정을 바꿨습니다."); } }), "휴게시간 빼기"])
     ]),
     el("table", {}, [el("thead", {}, [el("tr", {}, [el("th", { text: "직원" }), el("th", { class: "r", text: "시급(원)" }), el("th", { class: "r", text: "근무시간" }), el("th", { class: "r", text: "참고 급여(세전)" })])]), el("tbody", {}, pay)]),
     el("div", { class: "minw num", "data-minwage": "", style: "margin-top:12px;font-size:13.5px" }, [y + "년 최저시급 ", el("b", { text: mw ? won(mw) + "원" : "자료 없음" }), mw ? " (고용노동부 고시)" : ""]),
@@ -583,7 +587,7 @@ function renderOwner() {
       var none = !x.in && !x.out;
       return el("tr", { "data-day": d }, [el("td", {}, [dayLabel(d), by ? el("div", { class: "sub", style: "font-size:11.5px" }, by.reduce(function (a, t, k) { return a.concat(k ? [" · "] : [], [el("span", { class: "nw", text: t })]); }, [])) : null]),
         el("td", { class: "r num" + (none ? " sub" : ""), text: none ? "기록 없음" : hm(x.in) + " ~ " + hm(x.out) }),
-        el("td", { class: "r" }, [el("button", { type: "button", class: "link", "aria-label": dayLabel(d) + " 고치기", onclick: function () { S.edit = { date: d, in: hm(x.in) === "-" ? "" : hm(x.in), out: hm(x.out) === "-" ? "" : hm(x.out) }; render(); }, text: "고치기" })])]);
+        el("td", { class: "r" }, cl ? [el("span", { class: "sub", style: "font-size:12px", text: "마감" })] : [el("button", { type: "button", class: "link", "aria-label": dayLabel(d) + " 고치기", onclick: function () { S.edit = { date: d, in: hm(x.in) === "-" ? "" : hm(x.in), out: hm(x.out) === "-" ? "" : hm(x.out) }; render(); }, text: "고치기" })])]);
     });
     app.appendChild(el("div", { class: "card" }, [
       el("h2", { text: "날짜별 기록" }),
