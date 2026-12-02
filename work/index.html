@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-WsFjVl6x1ovKhOA82Oev54TPGidbiYFmEWrhObjK/M8='; style-src 'unsafe-inline'; img-src data:; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-9JHMpGayRAfRL9d5HzznxXLo0SYAqvyM6zcCNCyQ0TQ='; style-src 'unsafe-inline'; img-src data:; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>더바른 세무회계 근무 기록</title>
@@ -76,6 +76,16 @@ input[type=text],input[type=time],input[type=number]{font:inherit;font-size:15px
 .dayamt input{flex:1 1 auto;width:0;font-size:17px;font-weight:700;text-align:right;border-color:var(--teal)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:rgba(22,33,43,.92);color:#fff;padding:10px 16px;border-radius:99px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
 .toast.on{opacity:1}
+.homecard{display:flex;align-items:center;gap:10px;background:var(--teal-soft);border-radius:var(--r);padding:12px 14px;margin-bottom:12px}
+.homecard div{flex:1 1 auto;font-size:13.5px;color:var(--ink)}.homecard b{display:block;color:var(--teal);font-size:14.5px}
+.homecard .btn{flex:0 0 auto;white-space:nowrap}
+.homebtn{width:100%;min-height:48px;margin-top:6px;font-size:15px}
+.steps{margin:12px 0 0;padding:0;list-style:none;counter-reset:st}
+.steps li{counter-increment:st;position:relative;padding:10px 0 10px 40px;border-top:1px solid var(--hair);font-size:15px}
+.steps li:first-child{border-top:0}
+.steps li::before{content:counter(st);position:absolute;left:0;top:9px;width:28px;height:28px;border-radius:50%;background:var(--teal);color:#fff;font-weight:700;font-size:14px;text-align:center;line-height:28px}
+.steps li span{display:block;font-size:12.5px;color:var(--fog);margin-top:2px}
+.steps li span.kbd{display:inline-block;min-width:22px;padding:0 6px;margin:0;border:1px solid var(--hair);border-radius:6px;background:var(--bg);font-size:14px;font-weight:700;color:var(--ink);text-align:center}
 </style>
 </head>
 <body>
@@ -439,7 +449,7 @@ function renderEmp() {
     el("table", {}, [el("thead", {}, [el("tr", {}, [el("th", { text: "날짜" }), el("th", { text: "출근" }), el("th", { text: "퇴근" }), el("th", { class: "r", text: "근무시간" })])]), el("tbody", {}, rows.length ? rows : [el("tr", {}, [el("td", { colspan: "4", class: "sub", text: "이 달 기록이 없습니다." })])])]),
     el("div", { class: "note", text: "근무시간 = 퇴근 − 출근(휴게시간 포함). 시각이 틀렸으면 사장님께 고쳐 달라고 하십시오." })
   ]));
-  app.appendChild(el("p", { class: "note", text: "홈 화면에 추가해 두면 다음에 바로 열립니다. 아이폰: 공유 단추 → 홈 화면에 추가 · 안드로이드: ⋮ → 홈 화면에 추가" }));
+  app.appendChild(homeBtn());
   tick();
 }
 
@@ -452,7 +462,7 @@ function ownerSave(p, okMsg) {
 function empUrl(tok) { return location.href.split("#")[0] + "#e" + tok; }
 function empLink(e, kakao) {
   post("cwOwnerLink", [S.tok, e.id]).then(function (tok) {
-    copy(kakao ? e.name + " 님, " + S.v.name + " 출퇴근 기록 링크입니다.\n" + empUrl(tok) + "\n\n출근·퇴근 때 이 링크를 열어 단추를 누르십시오. 홈 화면에 추가해 두면 다음에 바로 열립니다. 이 링크는 본인만 쓰십시오." : empUrl(tok));
+    copy(kakao ? e.name + " 님, " + S.v.name + " 출퇴근 기록 링크입니다.\n" + empUrl(tok) + "\n\n출근·퇴근 때 이 링크를 열어 단추를 누르십시오. 링크를 열고 [📲 휴대폰 바탕화면에 추가하기]를 누르면 추가 방법이 나옵니다. 이 링크는 본인만 쓰십시오." : empUrl(tok));
   }, function (err) { S.err = err.message; render(); });
 }
 function csv() {
@@ -468,6 +478,70 @@ function csv() {
   setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
 }
 /* 직원 메뉴 = 아래에서 올라오는 시트(PC 폭은 가운데 창). 맨 위 이름·시급, 동작은 한 줄에 하나, 퇴사는 맨 아래 따로 빨간색 */
+/* ---- 휴대폰 바탕화면(홈 화면)에 추가 안내(2026-12-02 대표님 '사장님들이 따라가서 누르기가 쉽지 않은 것 같아') ----
+   주소(# 열쇠까지)를 그대로 아이콘으로 만드는 방법만 안내 — 아이폰 전체 화면 앱 모드는 저장소가 따로라 쓰지 않음(설계 5-2).
+   카톡 안 브라우저에는 '홈 화면에 추가'가 없어 먼저 Safari·Chrome 으로 열게 함(kakaotalk://web/openExternal). */
+var K_H = "cw.home";
+function myUrl() { return location.origin + location.pathname + "#" + S.mode + S.tok; }
+function envOf() {
+  var u = navigator.userAgent || "";
+  return {
+    ios: /iPhone|iPad|iPod/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1),
+    android: /Android/i.test(u),
+    kakao: /KAKAOTALK/i.test(u),
+    inapp: /KAKAOTALK|NAVER\(inapp|; wv\)|Line\/|Instagram|FBAN|FBAV|DaumApps|BAND\//i.test(u),
+    samsung: /SamsungBrowser/i.test(u),
+    crios: /CriOS/i.test(u)
+  };
+}
+function openHome() { S.home = true; render(); }
+function homeCard() {
+  return el("div", { class: "homecard" }, [
+    el("div", {}, [el("b", { text: "📲 휴대폰 바탕화면에 추가하세요" }), "다음부터 아이콘 한 번으로 바로 열립니다."]),
+    el("button", { type: "button", class: "btn main sm", onclick: openHome, text: "방법 보기" })
+  ]);
+}
+function homeBtn() { return el("button", { type: "button", class: "btn homebtn", onclick: openHome, text: "📲 휴대폰 바탕화면에 추가하기" }); }
+function homeSheet() {
+  var v = envOf(), url = myUrl(), steps = [], lead = null, br = v.ios ? "Safari" : "Chrome";
+  var li = function (t, sub) { return el("li", {}, (Array.isArray(t) ? t : [t]).concat(sub ? [el("span", { text: sub })] : [])); };
+  var kb = function (t) { return el("span", { class: "kbd", text: t }); };
+  if (v.inapp) {
+    lead = el("p", { class: "alert", text: "지금은 카카오톡 같은 앱 안의 화면이라 바탕화면에 추가할 수 없습니다. 먼저 " + br + " 로 여십시오." });
+    steps = [
+      v.kakao ? li([el("button", { type: "button", class: "btn main", onclick: function () { location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(url); }, text: br + " 로 열기" })], "안 열리면 화면 구석의 ⋯ 단추 → '다른 브라우저로 열기'")
+        : li("화면 구석의 ⋯ 단추 → '다른 브라우저로 열기'(또는 '외부 브라우저')를 누릅니다.", "그런 메뉴가 없으면 아래 [링크 복사] 후 " + br + " 주소창에 붙여 넣으십시오."),
+      li("새로 열린 화면에서 다시 [📲 휴대폰 바탕화면에 추가하기]를 누릅니다.")
+    ];
+  } else if (v.ios && v.crios) {
+    steps = [li(["주소창 오른쪽 공유 단추 ", kb("⎙"), " 를 누릅니다."]), li("'홈 화면에 추가'를 누릅니다.", "안 보이면 '더 보기'를 누릅니다."), li("오른쪽 위 '추가'를 누릅니다.")];
+  } else if (v.ios) {
+    steps = [li(["화면 아래 공유 단추 ", kb("□↑"), " 를 누릅니다."], "공유 단추가 안 보이면 아래 ⋯ 단추를 먼저 누릅니다."), li("목록을 위로 올려 '홈 화면에 추가'를 누릅니다."), li("오른쪽 위 '추가'를 누릅니다.")];
+  } else if (v.android && v.samsung) {
+    steps = [li(["화면 아래 메뉴 단추 ", kb("≡"), " 를 누릅니다."]), li("'현재 페이지 추가'(또는 '페이지 추가')를 누릅니다."), li("'홈 화면'을 고르고 '추가'를 누릅니다.")];
+  } else if (v.android) {
+    steps = [li(["오른쪽 위 점 세 개 단추 ", kb("⋮"), " 를 누릅니다."]), li("'홈 화면에 추가'를 누릅니다.", "목록에 없으면 아래로 내려 찾습니다."), li("'추가'를 누릅니다.", "한 번 더 물으면 다시 '추가'를 누릅니다.")];
+  } else {
+    lead = el("p", { class: "note", text: "바탕화면 추가는 휴대폰에서 합니다. 이 링크를 휴대폰으로 보내 열어 주십시오." });
+  }
+  if (!v.inapp && (v.ios || v.android)) steps.push(li("바탕화면에 생긴 아이콘을 누르면 이 화면이 바로 열립니다."));
+  var close = function () { S.home = false; render(); };
+  var bg = el("div", { class: "sheet-bg", onclick: function (ev) { if (ev.target === bg) close(); } }, [
+    el("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-labelledby": "homeWho" }, [
+      el("div", { class: "grab" }),
+      el("div", { class: "who", id: "homeWho", text: "휴대폰 바탕화면에 추가" }),
+      el("div", { class: "meta", text: "한 번만 해 두면 다음부터 아이콘을 눌러 바로 엽니다." }),
+      lead,
+      steps.length ? el("ol", { class: "steps" }, steps) : null,
+      el("div", { class: "row2" }, [
+        el("button", { type: "button", class: "btn", onclick: function () { copy(url); }, text: "링크 복사" }),
+        el("button", { type: "button", class: "btn main", onclick: function () { ls(K_H, "1"); close(); }, text: "추가했어요" })
+      ]),
+      el("div", { class: "note", text: "이 링크는 " + (S.mode === "o" ? "사장님" : "본인") + "만 쓰십시오. 아이콘이 안 열리면 카톡으로 받은 링크를 다시 열어 주십시오." })
+    ])
+  ]);
+  return bg;
+}
 function closeSheet() { S.menu = ""; S.wedit = null; S.redit = null; S.nedit = null; render(); }
 function payTxt(e) { return CW_PT[cwPt(e)] + " " + won(e.wage) + "원"; }
 /* 급여 형태 고르기(시급·일급·월급, 2026-12-01 대표님 요청) */
@@ -666,7 +740,8 @@ function renderOwner() {
       el("div", { class: "note", text: "출퇴근 기록은 3년간 보관해야 합니다(근로기준법 제42조). 기록은 지워지지 않고, 고친 기록이 덧붙습니다." })
     ]));
   }
-  app.appendChild(el("p", { class: "note", text: "이 화면은 사장님 관리용입니다. 링크를 다른 사람에게 보내지 마십시오. 홈 화면에 추가해 두면 다음에 바로 열립니다." }));
+  app.appendChild(el("p", { class: "note", text: "이 화면은 사장님 관리용입니다. 링크를 다른 사람에게 보내지 마십시오." }));
+  app.appendChild(homeBtn());
   var me = S.menu && live.filter(function (e) { return e.id === S.menu; })[0];
   if (S.menu === "add") app.appendChild(addSheet()); else if (me) app.appendChild(empSheet(me)); else S.menu = "";
   tick();
@@ -682,6 +757,8 @@ function render() {
   }
   var sh = app.querySelector(".sheet"), st = sh ? sh.scrollTop : 0; /* 1분마다 다시 그려도 열린 창의 스크롤 자리 그대로(2026-12-01 대표님 '스크롤 할 때 창이 계속 움직여') */
   if (S.mode === "e") renderEmp(); else renderOwner();
+  if (!ls(K_H)) app.insertBefore(homeCard(), app.firstChild);
+  if (S.home && !app.querySelector(".sheet")) app.appendChild(homeSheet());
   var s2 = app.querySelector(".sheet");
   if (s2 && st) s2.scrollTop = st;
   lockBody(!!s2);
