@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-dr+d6usfIloEB7Mb0pgy/me8JFLiq8n63eVtn5CAx+8='; style-src 'unsafe-inline'; img-src data:; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ejMbxOWU4wthbyzMBhZ/1AWaEFX6lYKKSUVO5Lt0fao='; style-src 'unsafe-inline'; img-src data:; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>더바른 세무회계 근무 기록</title>
@@ -35,7 +35,7 @@ th{font-size:12px;font-weight:600;color:var(--fog);text-align:left;padding:8px 6
 td{padding:10px 6px;border-bottom:1px solid #EDF2F5;vertical-align:middle}
 th:first-child,td:first-child{padding-left:0}th:last-child,td:last-child{padding-right:0}
 td.r,th.r{text-align:right}
-td.r,td.num{white-space:nowrap}td.r[data-hours]{white-space:normal}
+td.r,td.num{white-space:nowrap}td.r[data-hours],td.r[data-wage]{white-space:normal}
 .emp{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--hair)}
 .emp:first-of-type{border-top:0}
 .emp .acts{display:flex;gap:6px}
@@ -86,6 +86,7 @@ var API = "https://script.google.com/macros/s/AKfycbw-F_NAFmuGlX2w_IZjv-dGbzvgpz
 /* 하루 기록 접기(설계 6-1) — 팀 서버와 공개 근무화면이 같은 글자를 씀(근무화면_만들기.js 가 이 구간을 잘라 넣음).
    rows = [{t 받은시각ms, emp, kind 'in'|'out'|'fix', date 출근 날짜, at 누른시각ms, fin, fout, by '직원'|'사장님'|'사무소:이름', op}] 를 받은 순서대로 다시 적용:
    in = 출근이 비었을 때만 · out = 뒤에 온 것이 이김, 단 사장님·사무소가 정한 퇴근이 있으면 직원 out 은 무시 · fix = 그 값으로(둘 다 비면 그 날 비움), 이후 직원은 빈 칸만.
+   amt = 그 날 일급(fin = 금액 글자, 빈 글자 = 지움 → null) — 출퇴근과 따로, 마지막 값이 이김(2026-12-02 날짜별 일급).
    시각은 한국 시각(UTC+9 고정 — 서머타임 없음), 비교는 ms 로만 */
 const cwKst = (ms) => { const s = new Date(Number(ms) + 9 * 3600000).toISOString(); return { date: s.slice(0, 10), hms: s.slice(11, 19) }; };
 const cwMs = (date, hms) => Date.parse(date + 'T' + hms + '+09:00');
@@ -95,7 +96,7 @@ function cwFold(rows) {
   rows.slice().sort((a, b) => a.t - b.t).forEach((r) => {
     if (r.op) { if (seen[r.op]) return; seen[r.op] = 1; }
     const k = r.emp + '|' + r.date, set = r.by !== '직원';
-    const d = days[k] || (days[k] = { emp: r.emp, date: r.date, in: '', out: '', inMs: 0, outMs: 0, inBy: '', outBy: '', inSet: false, outSet: false, fixed: false });
+    const d = days[k] || (days[k] = { emp: r.emp, date: r.date, in: '', out: '', inMs: 0, outMs: 0, inBy: '', outBy: '', inSet: false, outSet: false, fixed: false, amt: null });
     if (r.kind === 'in') {
       if (d.in) return;
       d.in = cwKst(r.at).hms; d.inMs = Number(r.at); d.inBy = r.by; d.inSet = set;
@@ -108,6 +109,8 @@ function cwFold(rows) {
       d.inMs = fi ? cwMs(r.date, fi) : 0;
       d.outMs = fo ? cwMs(r.date, fo) : 0;
       if (fi && fo && d.outMs < d.inMs) d.outMs += 86400000; /* 퇴근이 출근보다 이르면 다음 날 퇴근 */
+    } else if (r.kind === 'amt') {
+      d.amt = String(r.fin || '') === '' ? null : Number(r.fin);
     }
   });
   return days;
@@ -178,10 +181,16 @@ const CW_PT = { h: "시급", d: "일급", m: "월급" };
 const cwPt = (e) => (e && (e.pt === "d" || e.pt === "m") ? e.pt : "h");
 /* 마감한 달(cl = closed[달])은 마감 때 금액·형태로. 형태(p)가 없는 마감 = 급여 형태를 넣기 전 마감 → 시급 */
 const cwAt = (e, cl) => (cl && cl.w && cl.w[e.id] != null ? Object.assign({}, e, { wage: cl.w[e.id], pt: (cl.p || {})[e.id] || "h" }) : e);
+/* 날짜별 일급(2026-12-02 대표님): 일급 직원의 그 날 금액(x.amt)이 있으면 그 금액, 없으면 출근한 날 × 정한 일급. 금액만 넣고 출퇴근이 없는 날도 근무일로 셈.
+   금액만 있는 줄(출퇴근 없음)은 근무시간 계산에 넣지 않음(퇴근 빠짐으로 세지 않게) */
 function cwPayCalc(rows, ym, e, five, brk, holidays, today) {
-  const pt = cwPt(e), r = attendCalc(rows, ym, pt === "h" ? e.wage : 0, five, brk, holidays, today, true);
-  r.pt = pt; r.workDays = r.days.filter((x) => x.in).length;
-  if (pt === "d") r.base = r.total = r.workDays * (e.wage || 0);
+  const pt = cwPt(e), r = attendCalc(rows.filter((x) => x.in || x.out), ym, pt === "h" ? e.wage : 0, five, brk, holidays, today, true);
+  r.pt = pt; r.workDays = r.days.filter((x) => x.in).length; r.amtDays = 0;
+  if (pt === "d") {
+    const ds = rows.filter((x) => String(x.date || "").slice(0, 7) === ym && (x.in || x.amt != null));
+    r.workDays = ds.length; r.amtDays = ds.filter((x) => x.amt != null).length;
+    r.base = r.total = ds.reduce((t, x) => t + (x.amt != null ? Number(x.amt) || 0 : e.wage || 0), 0);
+  }
   if (pt === "m") r.base = r.total = e.wage || 0;
   return r;
 }
@@ -292,8 +301,16 @@ function flush() {
 function upsertDay(days, emp, r) {
   var i = -1;
   days.forEach(function (x, k) { if (x.date === r.date && (!emp || x.emp === emp)) i = k; });
-  var row = emp ? { emp: emp, date: r.date, in: r.in, out: r.out, inBy: r.inBy || "", outBy: r.outBy || "", fixed: !!r.fixed } : { date: r.date, in: r.in, out: r.out };
-  if (!r.in && !r.out) { if (i >= 0) days.splice(i, 1); } else if (i >= 0) days[i] = row; else days.push(row);
+  var amt = i >= 0 && days[i].amt != null ? days[i].amt : null; /* 날짜별 일급은 출퇴근을 고쳐도 그대로(2026-12-02) */
+  var row = emp ? { emp: emp, date: r.date, in: r.in, out: r.out, inBy: r.inBy || "", outBy: r.outBy || "", fixed: !!r.fixed, amt: amt } : { date: r.date, in: r.in, out: r.out };
+  if (!r.in && !r.out && amt == null) { if (i >= 0) days.splice(i, 1); } else if (i >= 0) days[i] = row; else days.push(row);
+}
+/* 날짜별 일급을 화면에 바로(서버 저장은 대기열) — amt '' = 지움 */
+function setDayAmt(days, emp, date, amt) {
+  var x = days.filter(function (y) { return y.emp === emp && y.date === date; })[0];
+  var n = amt === "" ? null : Number(amt);
+  if (x) { x.amt = n; if (!x.in && !x.out && n == null) days.splice(days.indexOf(x), 1); }
+  else if (n != null) days.push({ emp: emp, date: date, in: "", out: "", inBy: "", outBy: "", fixed: false, amt: n });
 }
 function merge(it, d) {
   if (d.name && (d.emps || d.emp)) return take(d, true);
@@ -436,10 +453,10 @@ function empLink(e, kakao) {
 }
 function csv() {
   var v = S.v, name = {}; v.emps.forEach(function (e) { name[e.id] = e.name; });
-  var lines = [["직원", "날짜", "출근", "퇴근", "근무시간(휴게 포함)", "출근 기록", "퇴근 기록"]];
+  var lines = [["직원", "날짜", "출근", "퇴근", "근무시간(휴게 포함)", "출근 기록", "퇴근 기록", "그날 일급"]];
   v.days.filter(function (d) { return d.date.slice(0, 7) === S.ym; }).sort(function (a, b) { return a.emp + a.date < b.emp + b.date ? -1 : 1; }).forEach(function (d) {
     var s = attShift(d, function () { return false; }, false);
-    lines.push([name[d.emp] || d.emp, d.date, d.in, d.out, s.missing ? "" : attHM(s.gross), d.inBy, d.outBy + (d.fixed ? " (고침)" : "")]);
+    lines.push([name[d.emp] || d.emp, d.date, d.in, d.out, s.missing ? "" : attHM(s.gross), d.inBy, d.outBy + (d.fixed ? " (고침)" : ""), d.amt != null ? d.amt : ""]);
   });
   var a = el("a", { download: "근무기록_" + v.name + "_" + S.ym + ".csv" });
   a.href = URL.createObjectURL(new Blob(["\ufeff" + lines.map(function (r) { return r.map(function (x) { var t = String(x == null ? "" : x); if (/^[=+\-@]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; }).join(","); }).join("\r\n")], { type: "text/csv" }));
@@ -466,7 +483,7 @@ function addSheet() {
       el("label", { for: "addName", text: "이름" }), nin,
       el("label", { text: "급여 형태" }), ptPick(a.pt, function (k) { a.pt = k; }),
       el("label", { for: "addWage", text: lab + " 금액" }), win,
-      el("div", { class: "note", style: "margin-top:4px", text: a.pt === "d" ? "참고 급여 = 출근한 날 수 × 일급" : a.pt === "m" ? "참고 급여 = 정한 월급 그대로(출근 기록과 무관)" : "참고 급여 = 근무시간 × 시급 + 주휴수당(5인 이상은 가산수당)" }),
+      el("div", { class: "note", style: "margin-top:4px", text: a.pt === "d" ? "참고 급여 = 출근한 날 수 × 일급(날마다 금액이 다르면 '날짜별 기록'에서 그 날 일급을 넣음)" : a.pt === "m" ? "참고 급여 = 정한 월급 그대로(출근 기록과 무관)" : "참고 급여 = 근무시간 × 시급 + 주휴수당(5인 이상은 가산수당)" }),
       el("label", { for: "addRrn", text: "주민등록번호" }), rin,
       el("div", { class: "note", style: "margin-top:4px", text: "팀 서버에 암호화해 저장하고 이 화면에는 뒷자리를 가립니다. 직원 화면에는 보이지 않습니다." }),
       el("button", { type: "button", class: "btn main", style: "width:100%;margin-top:16px", disabled: S.busy, onclick: function () {
@@ -587,7 +604,7 @@ function renderOwner() {
     var lw = cwPt(ee) === "h" && mw && w && w < mw; /* 최저시급 비교는 시급만 */
     if (lw) low = true;
     var r = cwPayCalc(v.days.filter(function (d) { return d.emp === e.id; }), S.ym, ee, cl ? cl.five : v.five, cl ? cl.brk : v.brk, HOLIDAYS, today);
-    return el("tr", { "data-pay": e.id }, [el("td", { text: e.name + (r.missing ? " · 퇴근 빠짐 " + r.missing + "일" : "") }), el("td", { class: "r num", style: lw ? "color:var(--warn);font-weight:600" : null, text: payTxt(ee) }), el("td", { class: "r num", "data-hours": "" }, (r.pt === "d" ? [r.workDays + "일 · "] : []).concat([attH2(r.work) + "시간"], attH2(r.raw) !== attH2(r.work) ? [" ", el("span", { class: "sub nw", style: "font-size:12px", text: "(실제 " + attH2(r.raw) + ")" })] : [])), el("td", { class: "r num", text: won(r.total) + "원" })]);
+    return el("tr", { "data-pay": e.id }, [el("td", { text: e.name + (r.missing ? " · 퇴근 빠짐 " + r.missing + "일" : "") }), el("td", { class: "r num", "data-wage": "", style: lw ? "color:var(--warn);font-weight:600" : null, text: payTxt(ee) }), el("td", { class: "r num", "data-hours": "" }, (r.pt === "d" ? [el("div", { class: "nw", text: r.workDays + "일" + (r.amtDays ? "(날짜별 " + r.amtDays + ")" : "") })] : []).concat([attH2(r.work) + "시간"], attH2(r.raw) !== attH2(r.work) ? [" ", el("span", { class: "sub nw", style: "font-size:12px", text: "(실제 " + attH2(r.raw) + ")" })] : [])), el("td", { class: "r num", text: won(r.total) + "원" })]);
   });
   app.appendChild(el("div", { class: "card" }, [
     el("div", { class: "ym" }, [el("button", { type: "button", class: "btn sm", "aria-label": "이전 달", onclick: function () { moveYm(-1); }, text: "‹" }), el("h2", { style: "margin:0", text: y + "년 " + m + "월" }), el("button", { type: "button", class: "btn sm", "aria-label": "다음 달", onclick: function () { moveYm(1); }, text: "›" })]),
@@ -612,10 +629,16 @@ function renderOwner() {
       if (ed) {
         var tin = el("input", { type: "time", "aria-label": dayLabel(d) + " 출근", value: S.edit.in, oninput: function () { S.edit.in = this.value; } });
         var tout = el("input", { type: "time", "aria-label": dayLabel(d) + " 퇴근", value: S.edit.out, oninput: function () { S.edit.out = this.value; } });
+        var isD = cwPt(sel) === "d", x0 = x; /* 날짜별 일급(2026-12-02) — 일급 직원만, 비우면 정한 일급 */
+        var tamt = isD ? el("input", { inputmode: "numeric", "aria-label": dayLabel(d) + " 일급", placeholder: "비우면 정한 일급 " + won(sel.wage) + "원", value: S.edit.amt, style: "text-align:right", oninput: function () { this.value = this.value.replace(/[^\d,]/g, ""); S.edit.amt = this.value; } }) : null;
         return el("tr", {}, [el("td", { colspan: "3" }, [el("div", { style: "font-weight:600;margin-bottom:6px", text: dayLabel(d) }), el("div", { class: "edit" }, [tin, "~", tout,
           el("button", { type: "button", class: "btn sm main", disabled: S.busy, onclick: function () {
-            var fi = S.edit.in, fo = S.edit.out;
+            var fi = S.edit.in, fo = S.edit.out, am = String(S.edit.amt || "").replace(/[,\s]/g, "");
             if (fo && !fi) { alert("퇴근 시각만 넣을 수는 없습니다. 출근 시각도 넣으십시오."); return; }
+            if (am !== "" && (!/^\d+$/.test(am) || +am > 10000000)) { alert("일급은 0~10,000,000원 정수로 넣으십시오."); return; }
+            var tch = fi !== (hm(x0.in) === "-" ? "" : hm(x0.in)) || fo !== (hm(x0.out) === "-" ? "" : hm(x0.out)), ach = isD && am !== (x0.amt != null ? String(x0.amt) : "");
+            if (ach) { setDayAmt(S.v.days, sel.id, d, am); enqueue("cwOwnerAmt", [sel.id, d, am, S.ym], sel.name + " " + dayLabel(d) + " 일급"); }
+            if (!tch && ach) { S.edit = null; S.err = ""; S.msg = sel.name + " " + dayLabel(d) + " 일급을 " + (am === "" ? "정한 일급으로 돌렸습니다." : won(am) + "원으로 넣었습니다."); render(); return; }
             upsertDay(S.v.days, sel.id, { date: d, in: fi ? fi + ":00" : "", out: fo ? fo + ":00" : "", inBy: fi ? "사장님" : "", outBy: fo ? "사장님" : "", fixed: true });
             if (d >= cwKst(nowMs() - 86400000).date) { /* 오늘·어제를 고치면 대신 누르기 단추 상태도 바로 */
               S.v.recent = (S.v.recent || []).filter(function (r) { return !(r.emp === sel.id && r.date === d); }).concat(fi || fo ? [{ emp: sel.id, date: d, in: fi ? fi + ":00" : "", out: fo ? fo + ":00" : "", inMs: fi ? cwMs(d, fi + ":00") : 0, outSet: true }] : []); }
@@ -623,12 +646,13 @@ function renderOwner() {
             enqueue("cwOwnerFix", [sel.id, d, fi, fo, S.ym], sel.name + " " + dayLabel(d) + " 고치기"); render();
           }, text: "저장" }),
           el("button", { type: "button", class: "btn sm", onclick: function () { S.edit = null; render(); }, text: "취소" })]),
-          el("div", { class: "note", text: "퇴근이 출근보다 이르면 다음 날 퇴근. 두 칸을 비우고 저장하면 그 날 기록을 비웁니다(고친 기록은 남음)." })])]);
+          tamt ? el("div", { class: "edit", style: "margin-top:8px" }, [el("span", { class: "sub nw", text: "그날 일급" }), tamt, "원"]) : null,
+          el("div", { class: "note", text: "퇴근이 출근보다 이르면 다음 날 퇴근. 두 칸을 비우고 저장하면 그 날 기록을 비웁니다(고친 기록은 남음)." + (isD ? " 그날 일급은 출퇴근 기록이 없어도 넣을 수 있고, 비우면 정한 일급으로 셉니다." : "") })])]);
       }
-      var none = !x.in && !x.out;
+      var none = !x.in && !x.out, xa = cwPt(sel) === "d" && x.amt != null;
       return el("tr", { "data-day": d }, [el("td", {}, [dayLabel(d), by ? el("div", { class: "sub", style: "font-size:11.5px" }, by.reduce(function (a, t, k) { return a.concat(k ? [" · "] : [], [el("span", { class: "nw", text: t })]); }, [])) : null]),
-        el("td", { class: "r num" + (none ? " sub" : ""), text: none ? "기록 없음" : hm(x.in) + " ~ " + hm(x.out) }),
-        el("td", { class: "r" }, cl ? [el("span", { class: "sub", style: "font-size:12px", text: "마감" })] : [el("button", { type: "button", class: "link", "aria-label": dayLabel(d) + " 고치기", onclick: function () { S.edit = { date: d, in: hm(x.in) === "-" ? "" : hm(x.in), out: hm(x.out) === "-" ? "" : hm(x.out) }; render(); }, text: "고치기" })])]);
+        el("td", { class: "r num" + (none && !xa ? " sub" : "") }, [none ? (xa ? "출퇴근 기록 없음" : "기록 없음") : hm(x.in) + " ~ " + hm(x.out)].concat(xa ? [el("div", { "data-dayamt": "", style: "font-size:12.5px;font-weight:600", text: "일급 " + won(x.amt) + "원" })] : [])),
+        el("td", { class: "r" }, cl ? [el("span", { class: "sub", style: "font-size:12px", text: "마감" })] : [el("button", { type: "button", class: "link", "aria-label": dayLabel(d) + " 고치기", onclick: function () { S.edit = { date: d, in: hm(x.in) === "-" ? "" : hm(x.in), out: hm(x.out) === "-" ? "" : hm(x.out), amt: x.amt != null ? String(x.amt) : "" }; render(); }, text: "고치기" })])]);
     });
     app.appendChild(el("div", { class: "card" }, [
       el("h2", { text: "날짜별 기록" }),
