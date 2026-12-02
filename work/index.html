@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ejMbxOWU4wthbyzMBhZ/1AWaEFX6lYKKSUVO5Lt0fao='; style-src 'unsafe-inline'; img-src data:; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-WsFjVl6x1ovKhOA82Oev54TPGidbiYFmEWrhObjK/M8='; style-src 'unsafe-inline'; img-src data:; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>더바른 세무회계 근무 기록</title>
@@ -71,6 +71,9 @@ input[type=text],input[type=time],input[type=number]{font:inherit;font-size:15px
 .ym{display:flex;align-items:center;gap:8px}
 .edit{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
 .edit input{width:110px}
+.dayamt{display:flex;align-items:center;gap:8px;margin-top:10px;padding:10px 12px;background:var(--teal-soft);border-radius:12px}
+.dayamt b{color:var(--teal);font-size:14px;white-space:nowrap}
+.dayamt input{flex:1 1 auto;width:0;font-size:17px;font-weight:700;text-align:right;border-color:var(--teal)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:rgba(22,33,43,.92);color:#fff;padding:10px 16px;border-radius:99px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
 .toast.on{opacity:1}
 </style>
@@ -242,6 +245,7 @@ function copy(t) {
 function dayLabel(iso) { var d = new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)); return (+iso.slice(5, 7)) + "/" + (+iso.slice(8, 10)) + "(" + WD[d.getDay()] + ")"; }
 function hm(s) { return s ? s.slice(0, 5) : "-"; }
 function won(n) { return Number(n || 0).toLocaleString("ko-KR"); }
+function commaN(t) { t = String(t || "").replace(/\D/g, "").replace(/^0+(?=\d)/, ""); return t ? won(t) : ""; } /* 입력 칸 천 자리 쉼표 */
 /* 금액 칸: 치는 동안 10030 → 10,030 으로 보이고, onv 에는 숫자만 넘김. 커서는 그 앞 숫자 개수로 다시 놓아 튀지 않게 */
 function commaInput(inp, onv, max) {
   inp.addEventListener("input", function () {
@@ -630,7 +634,7 @@ function renderOwner() {
         var tin = el("input", { type: "time", "aria-label": dayLabel(d) + " 출근", value: S.edit.in, oninput: function () { S.edit.in = this.value; } });
         var tout = el("input", { type: "time", "aria-label": dayLabel(d) + " 퇴근", value: S.edit.out, oninput: function () { S.edit.out = this.value; } });
         var isD = cwPt(sel) === "d", x0 = x; /* 날짜별 일급(2026-12-02) — 일급 직원만, 비우면 정한 일급 */
-        var tamt = isD ? el("input", { inputmode: "numeric", "aria-label": dayLabel(d) + " 일급", placeholder: "비우면 정한 일급 " + won(sel.wage) + "원", value: S.edit.amt, style: "text-align:right", oninput: function () { this.value = this.value.replace(/[^\d,]/g, ""); S.edit.amt = this.value; } }) : null;
+        var tamt = isD ? el("input", { type: "text", inputmode: "numeric", "aria-label": dayLabel(d) + " 일급", placeholder: "비우면 " + won(sel.wage), value: commaN(S.edit.amt), oninput: function () { this.value = commaN(this.value); S.edit.amt = this.value; } }) : null;
         return el("tr", {}, [el("td", { colspan: "3" }, [el("div", { style: "font-weight:600;margin-bottom:6px", text: dayLabel(d) }), el("div", { class: "edit" }, [tin, "~", tout,
           el("button", { type: "button", class: "btn sm main", disabled: S.busy, onclick: function () {
             var fi = S.edit.in, fo = S.edit.out, am = String(S.edit.amt || "").replace(/[,\s]/g, "");
@@ -646,7 +650,7 @@ function renderOwner() {
             enqueue("cwOwnerFix", [sel.id, d, fi, fo, S.ym], sel.name + " " + dayLabel(d) + " 고치기"); render();
           }, text: "저장" }),
           el("button", { type: "button", class: "btn sm", onclick: function () { S.edit = null; render(); }, text: "취소" })]),
-          tamt ? el("div", { class: "edit", style: "margin-top:8px" }, [el("span", { class: "sub nw", text: "그날 일급" }), tamt, "원"]) : null,
+          tamt ? el("div", { class: "dayamt" }, [el("b", { text: "그날 일급" }), tamt, el("span", { text: "원" })]) : null,
           el("div", { class: "note", text: "퇴근이 출근보다 이르면 다음 날 퇴근. 두 칸을 비우고 저장하면 그 날 기록을 비웁니다(고친 기록은 남음)." + (isD ? " 그날 일급은 출퇴근 기록이 없어도 넣을 수 있고, 비우면 정한 일급으로 셉니다." : "") })])]);
       }
       var none = !x.in && !x.out, xa = cwPt(sel) === "d" && x.amt != null;
