@@ -88,11 +88,14 @@ main{max-width:440px;margin:0 auto;padding:20px 16px 96px}.num{font-variant-nume
     if (!window.pdfjsLib) await addScript('pdf.min.js', 'sha512-q+4liFwdPC/bNdhUpZx6aXDx/h77yEQtn4I1slHydcbZK34nLaR3cAeYSJshoxIOq3mjEf7xJE8YWIUHMn+oCQ==');
     return window.pdfjsLib;
   }
+  /* 원본 납부서 암호문은 화면이 뜨자마자 미리 받아 둠(2026-12-04 대표님 '링크 로딩 속도') — 팀 서버가 2초쯤 걸려 단추를 누른 뒤 기다리던 것. 실패하면 다음 누를 때 다시 받음 */
+  let origP = null;
+  const origGet = (f) => origP || (origP = fetch('https://script.google.com/macros/s/AKfycbw-F_NAFmuGlX2w_IZjv-dGbzvgpzT2WoIOcKrsuRngpZ3lsU_zwqz8E8dlYHn6UCbJ/exec', { method: 'POST', credentials: 'omit', body: JSON.stringify({ fn: 'payOrigFetch', cred: '', args: [f] }) }).then((r) => r.json()).then((j) => { if (!(j.ok && j.data)) origP = null; return j; }, (e) => { origP = null; throw e; }));
   async function openOrig(f, k, btn) {
     const box = btn.nextElementSibling;
     btn.disabled = true; btn.textContent = '원본 납부서를 불러오는 중…';
     try {
-      const j = await (await fetch('https://script.google.com/macros/s/AKfycbw-F_NAFmuGlX2w_IZjv-dGbzvgpzT2WoIOcKrsuRngpZ3lsU_zwqz8E8dlYHn6UCbJ/exec', { method: 'POST', credentials: 'omit', body: JSON.stringify({ fn: 'payOrigFetch', cred: '', args: [f] }) })).json();
+      const j = await origGet(f);
       if (!(j.ok && j.data)) throw new Error('none');
       const data = await openBin(j.data, k), lib = await loadPdf(), files = data.files || [];
       box.innerHTML = '';
@@ -124,7 +127,7 @@ main{max-width:440px;margin:0 auto;padding:20px 16px 96px}.num{font-variant-nume
       (items.length > 1 ? '<div class="total in"><span>' + items.length + '건 · 건마다 계좌가 다릅니다</span><b class="num">합계 ' + won(sum) + '원</b></div>' : '') +
       items.map(card).join('') + (data.orig > 0 ? '<section class="card in orig"><button class="ob" type="button">원본 납부서 열어보기</button><div class="ov"></div></section>' : '') + '<div class="foot in">' + OFFICE + '에서 ' + esc(String(data.made || '').slice(0, 10)) + '에 보낸 안내입니다.</div>';
     app.querySelectorAll('.cp').forEach((b) => b.addEventListener('click', () => copy(b.getAttribute('data-c'), b)));
-    const ob = app.querySelector('.ob'); if (ob) ob.addEventListener('click', () => openOrig(f, k, ob));
+    const ob = app.querySelector('.ob'); if (ob) { ob.addEventListener('click', () => openOrig(f, k, ob)); origGet(f).catch(() => {}); }
     const fit = () => app.querySelectorAll('.eno .no').forEach((e) => { e.style.fontSize = ''; let f = 18; while (e.scrollWidth > e.clientWidth && f > 11) e.style.fontSize = (--f) + 'px'; });  // 전자납부번호는 한 줄로 — 좁은 휴대폰에서 줄이 넘어가던 것(2026-11-06)
     fit(); addEventListener('resize', fit);
   }
