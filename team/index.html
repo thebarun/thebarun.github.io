@@ -526,6 +526,13 @@ body[data-cur="calc"] .wrap{padding-bottom:0}
   .quick .select,.quick input[type=date]{flex:1}
   .ev .del{opacity:1}
 }
+/* 흰 버튼이 흰 카드와 같아 안 보이던 것(2026-12-05 대표님 'PC 와 똑같이') — 단추 테두리·그림자 진하게 */
+:root{--btn-edge:#A9B7C1;--btn-edge2:#C3CDD5}
+@media (prefers-color-scheme: dark){ :root{--btn-edge:#3D615B;--btn-edge2:#33524D} }
+.btn:not(.primary):not(.ghost):not(.danger){border-color:var(--btn-edge);box-shadow:0 1px 2px rgba(16,40,52,.10)}
+.btn:not(.primary):not(.ghost):not(.danger):not(:disabled):hover{border-color:var(--primary)}
+.chip:not([aria-pressed="true"]),.cd-acts a,.cd-acts button{border-color:var(--btn-edge2)}
+.seg button[aria-pressed="true"]{box-shadow:0 0 0 1px var(--btn-edge)}
 @media (prefers-reduced-motion:reduce){ *{transition:none!important;animation:none!important} }
 </style>
 </head>
