@@ -1067,7 +1067,7 @@ async function load(silent){
   ]);
   const bad = res.find(x => x.status === 'rejected');
   if (bad && !silent) fail(bad.reason);
-  if (!bad) saveSnap();
+  if (!bad) { saveSnap(); S.at = Date.now(); }
   if (spin) spin.classList.remove('spin');
   S.loading = false;
 }
@@ -3054,7 +3054,7 @@ function go(v, noPush){
   if (v === 'proj') { loadProjects(Date.now() - PJ.got > 60000); return; } /* 1분 넘었으면 다시 받음 */
   if (v === 'calc') { const f = $('#calcFrame'); if (!f.getAttribute('src')) f.src = f.dataset.src; return; } // 계산기는 팀 자료를 안 읽음
   if (v === 'ct') { loadContracts(); return; }
-  if (v === 'members') loadMembers(); else if (v === 'leave') loadLeave(false); else load(true);
+  if (v === 'members') loadMembers(); else if (v === 'leave') loadLeave(false); else if (Date.now() - (S.at || 0) > 15000) load(true); /* 15초 안에 받았으면 탭만 바꿈(2026-12-05 — 탭마다 요청 4개) */
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) go(b.dataset.view); });
 $('#barBack').addEventListener('click', () => go('more'));
@@ -3339,14 +3339,24 @@ if (DEMO) initMock();
   var fromLink = location.hash.replace(/^#/, '');
   var key = fromLink || recalled();
   if (!key) return ask('');
-  post('bootInfo', key, []).then(function (b) {
-    remember(key);
+  function start(b) {
     document.getElementById('boot').textContent = JSON.stringify(b);
     if (b.title) document.title = b.title;
     var m = document.getElementById('main-src'), s = document.createElement('script');
     s.textContent = m.textContent; m.remove(); document.body.appendChild(s);
+  }
+  /* 지난번 서버가 확인해 준 정보(이름·역할)로 바로 열고 뒤에서 다시 확인(2026-12-05 — 첫 화면이 bootInfo 약 2초를 기다렸음). 이름·역할이 바뀌었으면 새로 열고, 삭제된 팀원이면 아래에서 막음 */
+  var BOOTC = 'tdb.boot.' + key, cached = null, same = function (a, b) { return a.key === b.key && a.me === b.me && a.role === b.role && a.title === b.title; };
+  try { cached = JSON.parse(localStorage.getItem(BOOTC) || 'null'); } catch (e) {}
+  if (cached && cached.key === key) start(cached); else cached = null;
+  post('bootInfo', key, []).then(function (b) {
+    remember(key);
+    try { localStorage.setItem(BOOTC, JSON.stringify(b)); } catch (e) {}
+    if (!cached) start(b); else if (!same(cached, b)) location.reload();
   }).catch(function (e) {
     var msg = (e && e.message) || '';
+    if (/링크가 바뀌었거나|준비 중/.test(msg)) { try { localStorage.removeItem(BOOTC); } catch (x) {} if (cached) return location.reload(); /* 다시 열면 기억이 없어 아래 원래 안내로 */ }
+    else if (cached) return; /* 연결 실패면 연 화면 그대로 — 화면의 요청이 각자 연결 오류를 알림 */
     if (!fromLink && /링크가 바뀌었거나/.test(msg)) { remember(''); return ask('저장된 로그인 정보가 바뀌었습니다. 구글 계정으로 다시 로그인해 주세요.'); } // 기억한 열쇠만 지움 — 연결 실패로는 안 지움
     stop('열 수 없습니다', msg || '잠시 후 다시 열어 주세요.');
   });
