@@ -632,19 +632,13 @@ body[data-cur="calc"] .wrap{padding-bottom:0}
       <div class="card-head">
         <p class="space-desc" id="spaceDesc"></p>
         <div class="right">
+          <button type="button" class="btn primary" id="qOpen" style="height:32px;padding:0 12px;font-size:13px"><svg class="i"><use href="#i-plus"/></svg><span id="qOpenTxt">할 일 추가</span></button>
           <div class="seg" role="group" aria-label="상태">
             <button data-tab="open" aria-pressed="true">진행 중</button>
             <button data-tab="done" aria-pressed="false">완료</button>
           </div>
         </div>
       </div>
-      <form id="quickAdd" class="quick" autocomplete="off">
-        <input id="qTitle" class="input" placeholder="할 일 추가 (예: (주)한빛 부가세 자료 요청)" aria-label="할 일 제목" required maxlength="500">
-        <select id="qDest" class="select" aria-label="어디에 추가할지"></select>
-        <input id="qDue" class="input" type="date" aria-label="마감일">
-        <button class="btn primary" type="submit"><svg class="i"><use href="#i-plus"/></svg>추가</button>
-      </form>
-      <div class="pick" id="qPick" role="group" aria-label="담당자 선택 (여러 명 가능)"></div>
       <div class="chips" id="chips" role="group" aria-label="업무 필터"></div>
       <div class="qf" id="quickNote" hidden></div>
       <div id="taskList"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
@@ -840,6 +834,22 @@ body[data-cur="calc"] .wrap{padding-bottom:0}
 </dialog>
 
 <!-- 메모 편집 -->
+<!-- 할 일·업무 지시 추가 창(2026-12-07 대표님 '+추가 버튼을 누르면 새로운 창에서 작성하고 등록 · 모바일에서도 동일하게') -->
+<dialog id="addDlg">
+  <form class="dlg" id="quickAdd" autocomplete="off">
+    <div class="dlg-head"><h2 id="addDlgTitle">할 일 추가</h2><button type="button" class="dlg-x" data-close aria-label="닫기">✕</button></div>
+    <div class="field"><label for="qTitle">내용</label><input id="qTitle" class="input" placeholder="할 일 추가 (예: (주)한빛 부가세 자료 요청)" required maxlength="500"></div>
+    <div class="field" id="qDestField"><label for="qDest">넣을 목록</label><select id="qDest" class="select"></select></div>
+    <div class="field"><label for="qDue">마감일</label><input id="qDue" class="input" type="date"></div>
+    <div class="field" id="qPickField"><div class="pick" id="qPick" role="group" aria-label="담당자 선택 (여러 명 가능)"></div></div>
+    <div class="dlg-foot">
+      <span class="sp"></span>
+      <button type="button" class="btn" data-close>취소</button>
+      <button type="submit" class="btn primary">등록</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="noteDlg">
   <form class="dlg" method="dialog" id="noteForm">
     <div class="dlg-head"><h2 id="noteDlgTitle">새 메모</h2><button type="button" class="dlg-x" data-close aria-label="닫기">✕</button></div>
@@ -1122,17 +1132,18 @@ function renderSpace(){
   $('#spaceDesc').textContent = mine
     ? (canAdd ? '나에게 배정된 팀 업무 + 나만 보는 할 일' : '나에게 배정된 팀 업무 · 할 일 추가는 팀 전체 탭에서')
     : (CAN_MANAGE ? '업무 지시 전체 · 각 지시는 담당자와 지시자에게만 보입니다' : '내가 받은 지시와 내가 한 지시만 보입니다');
-  $('#quickAdd').hidden = !canAdd;
-  $('#qTitle').placeholder = mine ? '나만 보는 할 일 추가' : '업무 지시 (예: (주)한빛 부가세 자료 요청)';
+  $('#qOpen').hidden = !canAdd;
+  $('#qOpenTxt').textContent = $('#addDlgTitle').textContent = mine ? '할 일 추가' : '업무 지시';
+  $('#qTitle').placeholder = mine ? '나만 보는 할 일' : '업무 지시 (예: (주)한빛 부가세 자료 요청)';
   // 개인 목록이 여러 개일 때만 어느 목록에 넣을지 고른다
   const dest = $('#qDest');
-  dest.hidden = !(mine && lists.length > 1);
+  dest.hidden = $('#qDestField').hidden = !(mine && lists.length > 1);
   if (mine && lists.length) {
     if (!lists.some(l => l.id === S.dest)) S.dest = lists[0].id;
     dest.innerHTML = lists.map(l => '<option value="' + esc(l.id) + '">' + esc(l.title) + '</option>').join('');
     dest.value = S.dest;
   }
-  $('#qPick').hidden = mine || !canAdd;
+  $('#qPick').hidden = $('#qPickField').hidden = mine || !canAdd;
   renderPick();
   $('#chips').hidden = mine;
 }
@@ -1537,8 +1548,9 @@ $('#quickAdd').addEventListener('submit', e => {
   $('#qTitle').value = ''; $('#qDue').value = ''; S.pick = []; renderPick();
   enqueue('addTask', [t, listId], '할 일 추가: ' + title);
   toast(listId ? '나만 보는 할 일로 추가했습니다' : assignees.length + '명에게 업무를 지시했습니다');
-  $('#qTitle').focus();
+  $('#addDlg').close();
 });
+$('#qOpen').addEventListener('click', () => { $('#addDlg').showModal(); $('#qTitle').focus(); });
 
 $('#taskList').addEventListener('click', e => {
   const tg = e.target.closest('[data-toggle]');
