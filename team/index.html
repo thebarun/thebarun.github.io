@@ -1565,7 +1565,7 @@ $('#qDue').addEventListener('change', qDueMark);
 const qFillClients = () => { $('#qClientList').innerHTML = (CL.list || []).filter(c => !clOff(c)).map(c => '<option value="' + esc(clName(c)) + '">').join(''); };
 $('#qOpen').addEventListener('click', () => {
   $('#addDlg').showModal(); $('#qTitle').focus(); qDueMark();
-  if (CL.list) qFillClients(); else call('getClients').then(raw => { if (!CL.list) CL.list = clMapList(raw); qFillClients(); }).catch(() => {});
+  if (CL.list) qFillClients(); else loadClients(false, true).then(qFillClients);
 });
 
 $('#taskList').addEventListener('click', e => {
@@ -2758,8 +2758,15 @@ async function hxGo(btn){
   catch (e) { err(errText(e) || '보내지 못했습니다.'); }
   btn.disabled = false; btn.textContent = old;
 }
-async function loadClients(force){
-  if (CL.list && !force) return renderClients();
+/* 앱을 열면 거래처 탭에 안 들어가도 미리 받아 둠(quiet — 실패 알림 없음), 받는 중에 탭을 열면 같은 요청을 기다림 — 2026-12-07 대표님 '거래처탭 들어가면 바로 목록 뜨게' */
+function loadClients(force, quiet){
+  if (CL.list && !force) return Promise.resolve(renderClients());
+  if (CL.p && !force) return CL.p;
+  const p = CL.p = loadClients0(quiet);
+  p.finally(() => { if (CL.p === p) CL.p = null; });
+  return p;
+}
+async function loadClients0(quiet){
   try {
     const outP = call('mobileOutboxList').catch(() => []); /* 거래처 목록과 함께 받음 — 준비 목록이 없어도 목록은 보임 */
     const raw = await call('getClients');
@@ -2768,7 +2775,7 @@ async function loadClients(force){
     CL.out = {};
     (await outP || []).forEach(o => { CL.out[o.key] = o; });
     renderClients();
-  } catch (e) { $('#clList').innerHTML = '<li class="empty">거래처를 불러오지 못했습니다. 새로고침을 눌러 주세요.</li>'; fail(e); }
+  } catch (e) { $('#clList').innerHTML = '<li class="empty">거래처를 불러오지 못했습니다. 새로고침을 눌러 주세요.</li>'; if (!quiet) fail(e); }
 }
 function renderClients(){
   const list = CL.list || [];
@@ -3150,7 +3157,7 @@ setInterval(idleCheck, 60000);
 window.__teamIdle = { check: idleCheck }; // 시험용
 // 지난번 연결 문제로 못 한 저장은 열자마자 다시 시도 (권한 문제 등은 그대로 두고 알림만)
 revive(true); saveOut();
-if (S.token) { restoreSnap(); load(false); pump(); startLeave(); loadProjects(false, true); resumeLoad(); } else showLogin();
+if (S.token) { restoreSnap(); load(false); pump(); startLeave(); loadProjects(false, true); resumeLoad(); setTimeout(() => loadClients(false, true), 1500); } else showLogin();
 renderSaveBar();
 
 // ───── 데모 데이터 (구글 밖에서 열었을 때만 사용) ─────
