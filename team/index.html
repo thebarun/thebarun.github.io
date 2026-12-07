@@ -840,7 +840,10 @@ body[data-cur="calc"] .wrap{padding-bottom:0}
     <div class="dlg-head"><h2 id="addDlgTitle">할 일 추가</h2><button type="button" class="dlg-x" data-close aria-label="닫기">✕</button></div>
     <div class="field"><label for="qTitle">내용</label><input id="qTitle" class="input" placeholder="할 일 추가 (예: (주)한빛 부가세 자료 요청)" required maxlength="500"></div>
     <div class="field" id="qDestField"><label for="qDest">넣을 목록</label><select id="qDest" class="select"></select></div>
-    <div class="field"><label for="qDue">마감일</label><input id="qDue" class="input" type="date"></div>
+    <div class="field"><label for="qClient">거래처 (선택)</label><input id="qClient" class="input" list="qClientList" placeholder="거래처 이름" maxlength="100"><datalist id="qClientList"></datalist></div>
+    <div class="field"><label for="qDue">마감일</label>
+      <div class="chips" id="qDueChips" role="group" aria-label="마감 빠른 선택" style="margin:0 0 6px"><button type="button" class="chip" data-qdue="0" aria-pressed="false">오늘</button><button type="button" class="chip" data-qdue="1" aria-pressed="false">내일</button><button type="button" class="chip" data-qdue="7" aria-pressed="false">다음 주</button></div>
+      <div class="row"><input id="qDue" class="input" type="date"><select id="qRep" class="select" aria-label="반복" title="반복 = 마감일의 날짜(매월)·요일(매주). 완료하면 다음 회차가 생깁니다"><option value="">반복 없음</option><option value="월">매월</option><option value="주">매주</option></select></div></div>
     <div class="field" id="qPickField"><div class="pick" id="qPick" role="group" aria-label="담당자 선택 (여러 명 가능)"></div></div>
     <div class="dlg-foot">
       <span class="sp"></span>
@@ -1544,13 +1547,26 @@ $('#quickAdd').addEventListener('submit', e => {
   if (S.space === 'mine' && !listId) return;
   const assignees = S.space === 'team' ? S.pick.slice() : [];
   if (S.space === 'team' && !assignees.length) { toast('담당자를 한 명 이상 선택하세요'); return; }
-  const t = { title, assignees, due: $('#qDue').value, notes: '' };
-  $('#qTitle').value = ''; $('#qDue').value = ''; S.pick = []; renderPick();
-  enqueue('addTask', [t, listId], '할 일 추가: ' + title);
+  const due = $('#qDue').value, rep = $('#qRep').value, client = $('#qClient').value.trim();
+  if (rep && !due) { toast('반복 할 일은 마감일을 넣어 주세요 — 마감일의 날짜(매월)·요일(매주)로 반복합니다'); return; }
+  const dd = due ? new Date(due + 'T00:00:00') : null;
+  /* PC 와 같은 모양(2026-12-07 대표님 '모바일에서도 할일추가 기능 똑같이 — 거래처 지정') — 제목 '거래처 · 내용', 반복은 메모 ⟨반복: …⟩ */
+  const t = { title: (client ? client + ' · ' : '') + title, assignees, due,
+    notes: rep === '월' ? '⟨반복: 매월 ' + dd.getDate() + '⟩' : rep === '주' ? '⟨반복: 매주 ' + '일월화수목금토'[dd.getDay()] + '⟩' : '' };
+  $('#qTitle').value = ''; $('#qDue').value = ''; $('#qRep').value = ''; $('#qClient').value = ''; S.pick = []; renderPick(); qDueMark();
+  enqueue('addTask', [t, listId], '할 일 추가: ' + t.title);
   toast(listId ? '나만 보는 할 일로 추가했습니다' : assignees.length + '명에게 업무를 지시했습니다');
   $('#addDlg').close();
 });
-$('#qOpen').addEventListener('click', () => { $('#addDlg').showModal(); $('#qTitle').focus(); });
+const qDay = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const qDueMark = () => $$('#qDueChips [data-qdue]').forEach(b => b.setAttribute('aria-pressed', $('#qDue').value === qDay(+b.dataset.qdue)));
+$('#qDueChips').addEventListener('click', e => { const b = e.target.closest('[data-qdue]'); if (!b) return; const v = qDay(+b.dataset.qdue); $('#qDue').value = $('#qDue').value === v ? '' : v; qDueMark(); });
+$('#qDue').addEventListener('change', qDueMark);
+const qFillClients = () => { $('#qClientList').innerHTML = (CL.list || []).filter(c => !clOff(c)).map(c => '<option value="' + esc(clName(c)) + '">').join(''); };
+$('#qOpen').addEventListener('click', () => {
+  $('#addDlg').showModal(); $('#qTitle').focus(); qDueMark();
+  if (CL.list) qFillClients(); else call('getClients').then(raw => { if (!CL.list) CL.list = clMapList(raw); qFillClients(); }).catch(() => {});
+});
 
 $('#taskList').addEventListener('click', e => {
   const tg = e.target.closest('[data-toggle]');
