@@ -53,7 +53,7 @@ main{max-width:440px;margin:0 auto;padding:20px 16px 96px}.num{font-variant-nume
       ta.select(); ta.setSelectionRange(0, txt.length); try { ok = document.execCommand('copy'); } catch (e2) { ok = false; } ta.remove();
     }
     const lab = btn.querySelector('span');
-    if (ok) { lab.textContent = '복사됨'; btn.classList.add('ok'); toast('복사되었습니다. 은행 앱에 붙여넣어 주십시오'); setTimeout(() => { lab.textContent = '복사'; btn.classList.remove('ok'); }, 2500); }
+    if (ok) { lab.textContent = '복사됨'; btn.classList.add('ok'); toast('복사되었습니다'); setTimeout(() => { lab.textContent = '복사'; btn.classList.remove('ok'); }, 2500); }
     else toast('번호를 길게 눌러 직접 복사해 주십시오');
   }
   const dfmt = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); if (!m) return s; const y = +m[1], mo = +m[2], d = +m[3]; return y + '년 ' + mo + '월 ' + d + '일(' + '일월화수목금토'[new Date(y, mo - 1, d).getDay()] + ')'; };  // 위택스·고지는 날짜만 와서 모양이 달랐음(2026-11-06)
