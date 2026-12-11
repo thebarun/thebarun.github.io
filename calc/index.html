@@ -600,6 +600,12 @@ const TAXCALC_RATES = {
     hi: 0.0719,
     ltc: 0.1314,
     ei: 0.018
+  },
+  2027: {
+    np: 0.10,
+    hi: 0.0719,
+    ltc: 0.1390,
+    ei: 0.018
   }
 };
 const TAXCALC_NP_LIMITS = [["2024-07", 390000, 6170000], ["2025-07", 400000, 6370000], ["2026-07", 410000, 6590000]];
@@ -621,18 +627,27 @@ const TAXCALC_YE = {
     kidBorn: 2017,
     kidTxt: "8세 이상",
     cardKid: false,
-    home40: false
+    home40: false,
+    rentMax: 1e7
   },
   2026: {
     kidBorn: 2016,
     kidTxt: "9세 이상 — 2017년생 제외",
     cardKid: true,
-    home40: true
+    home40: true,
+    rentMax: 1e7
+  },
+  2027: {
+    kidBorn: 2016,
+    kidTxt: "10세 이상 — 2017년생 제외",
+    cardKid: true,
+    home40: true,
+    rentMax: 1.4e7
   }
 };
 const TAXCALC_RETIRE = {
   from: 2023,
-  to: 2026,
+  to: 2027,
   svc: [[5, 0, 1000000, 0], [10, 5000000, 2000000, 5], [20, 15000000, 2500000, 10], [Infinity, 40000000, 3000000, 20]],
   conv: [[8e6, 0, 1, 0], [7e7, 8e6, 0.6, 8e6], [1e8, 45200000, 0.55, 7e7], [3e8, 61700000, 0.45, 1e8], [Infinity, 151700000, 0.35, 3e8]]
 };
@@ -658,7 +673,11 @@ const TAXCALC_YANGDO = {
   hi: 12e8,
   basic: 2500000,
   grace: ["2022-05-10", "2026-05-09"],
-  efile: 20000
+  efile: 20000,
+  cut: {
+    2027: [5, 10],
+    2028: [10, 15]
+  }
 };
 const TAXCALC_GIFT = {
   from: "2019-01-01",
@@ -737,8 +756,9 @@ const TAXCALC = {
     const [ly, lm] = L[0].split("-").map(Number),
       end = `${ly + 1}-${String(lm).padStart(2, "0")}`;
     if (ym < TAXCALC_NP_LIMITS[0][0] || ym >= end) warn.push(`${ym} 의 국민연금 기준소득월액 상·하한이 계산기에 없습니다 — ${L[0]} 부터 적용분(${won(L[1])}~${won(L[2])}원)으로 계산했습니다.`);
-    const H = TAXCALC_HI_LIMITS[ry] || [0, Infinity];
-    if (!TAXCALC_HI_LIMITS[ry]) warn.push(`${ry}년 건강보험료 상·하한이 계산기에 없습니다 — 상·하한 없이 계산했습니다.`);
+    const hk = Object.keys(TAXCALC_HI_LIMITS).map(Number).filter(x => x <= ry).pop(),
+      H = hk ? TAXCALC_HI_LIMITS[hk] : [0, Infinity];
+    if (hk !== ry) warn.push(hk ? `${ry}년 건강보험료 상·하한이 계산기에 없습니다(고시 전) — ${hk}년 상·하한으로 계산했습니다.` : `${ry}년 건강보험료 상·하한이 계산기에 없습니다 — 상·하한 없이 계산했습니다.`);
     return {
       R: TAXCALC_RATES[ry],
       y: ry,
@@ -926,7 +946,8 @@ const TAXCALC = {
     eiBiz,
     ia,
     duru,
-    famEx
+    famEx,
+    npEx
   }) {
     const {
         R,
@@ -991,6 +1012,11 @@ const TAXCALC = {
         f: "가족(사업주와 동거 친족) — 제외"
       });
     }
+    if (npEx) Object.assign(rows[0], {
+      w: 0,
+      b: 0,
+      f: "60세 이상 — 가입 대상 아님(국민연금법 제6조)"
+    });
     if (warn.length) rows.slice(0, 4).forEach(r => {
       r.f += ` — ${y}년 값, 확인 필요`;
     });
@@ -1008,7 +1034,7 @@ const TAXCALC = {
         const nb = Math.min(base, D.cap),
           eb = Math.min(pay, D.cap),
           pc = D.rate * 100;
-        const n = Math.min(np, g(nb * R.np / 2 * D.rate)),
+        const n = Math.min(rows[0].w, g(nb * R.np / 2 * D.rate)),
           ew = Math.min(rows[3].w, g(eb * R.ei / 2 * D.rate)),
           ebz = Math.min(rows[3].b, g(eb * (R.ei / 2 + eiBiz) * D.rate));
         du = {
@@ -1076,7 +1102,8 @@ const TAXCALC = {
     eiBiz = 0.0025,
     ia,
     duru,
-    famEx
+    famEx,
+    npEx
   }) {
     const taxable = Math.max(0, (gross || 0) - (nontax || 0));
     const ins = TAXCALC.ins({
@@ -1085,7 +1112,8 @@ const TAXCALC = {
       eiBiz,
       ia,
       duru,
-      famEx
+      famEx,
+      npEx
     });
     const insW = ins.rows.slice(0, 4).map(r => ({
       t: r.t,
@@ -1122,7 +1150,8 @@ const TAXCALC = {
     eiBiz,
     ia,
     duru,
-    famEx
+    famEx,
+    npEx
   }) {
     if (!net || net <= 0) return null;
     const at = g => TAXCALC.pay({
@@ -1134,7 +1163,8 @@ const TAXCALC = {
       eiBiz,
       ia,
       duru,
-      famEx
+      famEx,
+      npEx
     });
     let lo = Math.max(0, Math.floor(net / 10)),
       hi = Math.ceil((net * 2 + 10000000) / 10);
@@ -1524,7 +1554,7 @@ const TAXCALC = {
     };
     const rentOk = total <= 8e7 && wInc <= 7e7,
       rentRate = total <= 5.5e7 && wInc <= 4.5e7 ? 0.17 : 0.15,
-      rentBase = rentOk ? Math.min(n(s.rent), 1e7) : 0;
+      rentBase = rentOk ? Math.min(n(s.rent), Y.rentMax) : 0;
     const rent = {
       amt: n(s.rent),
       base: rentBase,
@@ -1765,7 +1795,8 @@ const TAXCALC = {
     wage = 0,
     hours = 0,
     juWeekH = 0,
-    juDays = 0
+    juDays = 0,
+    rate = 3
   }) {
     const base = Math.floor(wage * hours + 1e-6);
     const wh = Math.max(0, Math.min(40, +juWeekH || 0)),
@@ -1773,7 +1804,7 @@ const TAXCALC = {
     const juDay = Math.ceil(Math.round(wage * juH * 100) / 100),
       juPay = juDay * Math.max(0, Math.floor(+juDays || 0));
     const gross = base + juPay;
-    const itax = Math.floor(gross * 3 / 1000) * 10,
+    const itax = Math.floor(gross * rate / 1000) * 10,
       local = Math.floor(itax / 100) * 10;
     return {
       base,
@@ -2079,7 +2110,9 @@ const TAXCALC = {
       houses = +s.houses || 1;
     const inGrace = s.saleDate >= Q.grace[0] && s.saleDate <= Q.grace[1] && rtY >= 2,
       heavyCase = house && !unreg && !!s.adjusted && houses >= 2 && !s.heavyEx;
-    const heavy = heavyCase && !inGrace ? houses >= 3 ? 30 : 20 : 0;
+    const cut = Q.cut[+String(s.saleDate).slice(0, 4)],
+      heavy = heavyCase && !inGrace ? cut ? cut[houses >= 3 ? 1 : 0] : houses >= 3 ? 30 : 20 : 0;
+    if (heavy && cut) warn.push(`${String(s.saleDate).slice(0, 4)}년 양도 — 중과 가산율 한시 인하(${houses >= 3 ? "3주택 이상 30%p → " + cut[1] : "2주택 20%p → " + cut[0]}%p)로 계산했습니다. 2026.12.2. 국회 통과·공포 전 개정안 기준입니다.`);
     if (house && houses >= 2 && !s.adjusted) warn.push(`1세대 ${houses >= 3 ? "3주택 이상" : "2주택"}이지만 조정대상지역 주택이 아니라 중과 없이 계산했습니다(제104조 ⑦).`);
     if (house && houses >= 2 && (s.exempt || s.oneHouse)) warn.push("1세대 2주택 이상인데 비과세 또는 '양도일 현재 1세대1주택'을 체크했습니다 — 일시적 2주택·상속주택 등 1세대1주택 특례(시행령 제155조) 요건을 확인하세요.");
     if (heavyCase && inGrace) warn.push(`중과 한시 배제 — ${Q.grace[0]} ~ ${Q.grace[1]} 양도·보유 2년 이상이라 기본세율로 계산했습니다(시행령 제167조의10 ① 12의2).`);
@@ -3357,7 +3390,8 @@ function PayInsCalc() {
     eiBiz: 0.0025,
     ia: "",
     duru: false,
-    famEx: false
+    famEx: false,
+    npEx: false
   });
   const up = k => v => setS({
     ...s,
@@ -3376,7 +3410,7 @@ function PayInsCalc() {
   const R = TAXCALC_RATES[r.y],
     pct = x => +(x * 100).toFixed(3);
   const eiW = s.famEx ? 0 : R.ei / 2,
-    wRate = R.np / 2 + R.hi / 2 * (1 + R.ltc) + eiW,
+    wRate = (s.npEx ? 0 : R.np / 2) + R.hi / 2 * (1 + R.ltc) + eiW,
     iaRate = (parseFloat(s.ia) || 0) / 100,
     bRate = wRate + (s.famEx ? 0 : s.eiBiz + iaRate);
   const line = (t, f, w, b, opt = {}) => React.createElement("tr", {
@@ -3511,7 +3545,22 @@ function PayInsCalc() {
     type: "checkbox",
     checked: !!s.famEx,
     onChange: e => up("famEx")(e.target.checked)
-  }), "\uACE0\uC6A9\xB7\uC0B0\uC7AC\uBCF4\uD5D8 \uC81C\uC678")), React.createElement(DuruField, {
+  }), "\uACE0\uC6A9\xB7\uC0B0\uC7AC\uBCF4\uD5D8 \uC81C\uC678")), React.createElement(CalcField, {
+    label: "60\uC138 \uC774\uC0C1 \uADFC\uB85C\uC790",
+    hint: "\uAD6D\uBBFC\uC5F0\uAE08 \uAC00\uC785 \uB300\uC0C1\uC740 18\uC138 \uC774\uC0C1 60\uC138 \uBBF8\uB9CC(\uAD6D\uBBFC\uC5F0\uAE08\uBC95 \uC81C6\uC870) \u2014 \uAC74\uAC15\xB7\uACE0\uC6A9\xB7\uC0B0\uC7AC\uBCF4\uD5D8\uC740 \uADF8\uB300\uB85C"
+  }, React.createElement("span", {
+    style: {
+      display: "flex",
+      gap: 6,
+      alignItems: "center",
+      fontSize: 13,
+      minHeight: 34
+    }
+  }, React.createElement("input", {
+    type: "checkbox",
+    checked: !!s.npEx,
+    onChange: e => up("npEx")(e.target.checked)
+  }), "\uAD6D\uBBFC\uC5F0\uAE08 \uC81C\uC678")), React.createElement(DuruField, {
     on: s.duru,
     set: up("duru"),
     ym: s.ym
@@ -3569,7 +3618,7 @@ function PayInsCalc() {
     title: "\uAE09\uC5EC \uACC4\uC0B0",
     onClose: () => setSend(false),
     line: `월 급여액 ${won(s.gross)}원${s.nontax ? `(비과세 ${won(s.nontax)}원 포함)` : ""} 기준`,
-    sub: `${ymKo(s.ym)} 지급분 · 월 총지급액 ${won(s.gross)}원(비과세 ${won(s.nontax || 0)}원 포함) · 공제대상가족 ${fam}명${kids ? `(8~20세 자녀 ${kids}명)` : ""}${s.famEx ? " · 가족(고용·산재 제외)" : ""}`,
+    sub: `${ymKo(s.ym)} 지급분 · 월 총지급액 ${won(s.gross)}원(비과세 ${won(s.nontax || 0)}원 포함) · 공제대상가족 ${fam}명${kids ? `(8~20세 자녀 ${kids}명)` : ""}${s.famEx ? " · 가족(고용·산재 제외)" : ""}${s.npEx ? " · 60세 이상(국민연금 제외)" : ""}`,
     rows: [["근로자 공제", "", {
       head: true
     }], ...r.insW.filter(x => x.v).map(x => [x.t, wonSign(x.v)]), ["근로소득세", `${won(r.itax)}원`], ["지방소득세", `${won(r.local)}원`], ["공제 합계", `${won(r.ded)}원`], ["실수령액", `${won(r.net)}원`, {
@@ -3579,12 +3628,12 @@ function PayInsCalc() {
     }], ...r.ins.rows.filter(x => x.b).map(x => [x.t, `${won(x.b)}원`]), ...(du && du.ok ? [["두루누리 지원", wonSign(-du.b)]] : []), [du && du.ok ? "4대보험 합계(두루누리 지원 뒤)" : "4대보험 합계", `${won(r.ins.b)}원`], ["사업주 총 인건비", `${won(r.cost)}원`, {
       big: true
     }]],
-    note: `※ ${r.y}년 4대보험 요율·근로소득 간이세액표 기준 예상 금액입니다. 공단 고지액·연말정산 결과와 조금 다를 수 있습니다.${du && du.ok ? " 두루누리 지원(국민연금·고용보험 80%)은 지원 대상으로 승인된 경우를 가정했습니다." : ""}${s.famEx ? " 사업주와 동거하는 가족으로 보아 고용·산재보험을 뺐습니다." : iaRate ? "" : " 산재보험(업종별 요율, 사업주 부담)은 빠져 있습니다."}`
+    note: `※ ${r.y}년 4대보험 요율·근로소득 간이세액표 기준 예상 금액입니다. 공단 고지액·연말정산 결과와 조금 다를 수 있습니다.${du && du.ok ? " 두루누리 지원(국민연금·고용보험 80%)은 지원 대상으로 승인된 경우를 가정했습니다." : ""}${s.npEx ? " 60세 이상이라 국민연금을 뺐습니다." : ""}${s.famEx ? " 사업주와 동거하는 가족으로 보아 고용·산재보험을 뺐습니다." : iaRate ? "" : " 산재보험(업종별 요율, 사업주 부담)은 빠져 있습니다."}`
   }), React.createElement(NoteGrid, null, React.createElement(NoteItem, {
     t: "\uC694\uC728 (\uD574\uB9C8\uB2E4 \uBC14\uB01C)"
-  }, "2026\uB144: \uAD6D\uBBFC\uC5F0\uAE08 9.5%(\uB178\uC0AC 4.75%\uC529) \xB7 \uAC74\uAC15\uBCF4\uD5D8 7.19% \xB7 \uC7A5\uAE30\uC694\uC591 \uAC74\uAC15\uBCF4\uD5D8\uB8CC\uC758 13.14% \xB7 \uACE0\uC6A9\uBCF4\uD5D8 \uC2E4\uC5C5\uAE09\uC5EC 1.8%(\uB178\uC0AC 0.9%\uC529). 2025\uB144: 9% \xB7 7.09% \xB7 12.95% \xB7 1.8%. (\uBCF4\uAC74\uBCF5\uC9C0\uBD80\xB7\uACE0\uC6A9\uB178\uB3D9\uBD80 \uACE0\uC2DC, \uD574\uB9C8\uB2E4 \uBC14\uB01C)"), React.createElement(NoteItem, {
+  }, "2027\uB144: \uAD6D\uBBFC\uC5F0\uAE08 10%(\uB178\uC0AC 5%\uC529) \xB7 \uAC74\uAC15\uBCF4\uD5D8 7.19%(\uB3D9\uACB0) \xB7 \uC7A5\uAE30\uC694\uC591 \uAC74\uAC15\uBCF4\uD5D8\uB8CC\uC758 13.90% \xB7 \uACE0\uC6A9\uBCF4\uD5D8 1.8%(\uBCC0\uACBD \uBC1C\uD45C \uC5C6\uC74C \u2014 \uD655\uC778 \uD544\uC694). 2027\uB144 \uAC74\uAC15\uBCF4\uD5D8 \uC6D4 \uBCF4\uD5D8\uB8CC \uC0C1\xB7\uD558\uD55C\uACFC \uAD6D\uBBFC\uC5F0\uAE08 \uAE30\uC900\uC18C\uB4DD\uC6D4\uC561(2027.7.~)\uC740 \uC544\uC9C1 \uACE0\uC2DC \uC804\uC774\uB77C 2026\uB144 \uAC12\uC73C\uB85C \uACC4\uC0B0\uD569\uB2C8\uB2E4. 2026\uB144: \uAD6D\uBBFC\uC5F0\uAE08 9.5%(\uB178\uC0AC 4.75%\uC529) \xB7 \uAC74\uAC15\uBCF4\uD5D8 7.19% \xB7 \uC7A5\uAE30\uC694\uC591 \uAC74\uAC15\uBCF4\uD5D8\uB8CC\uC758 13.14% \xB7 \uACE0\uC6A9\uBCF4\uD5D8 \uC2E4\uC5C5\uAE09\uC5EC 1.8%(\uB178\uC0AC 0.9%\uC529). 2025\uB144: 9% \xB7 7.09% \xB7 12.95% \xB7 1.8%. (\uBCF4\uAC74\uBCF5\uC9C0\uBD80\xB7\uACE0\uC6A9\uB178\uB3D9\uBD80 \uACE0\uC2DC, \uD574\uB9C8\uB2E4 \uBC14\uB01C)"), React.createElement(NoteItem, {
     t: `총 부담률 (${r.y}년, 보수 대비)`
-  }, "\uADFC\uB85C\uC790 ", React.createElement("b", null, pct(wRate), "%"), "(\uAD6D\uBBFC\uC5F0\uAE08 ", pct(R.np / 2), " + \uAC74\uAC15 ", pct(R.hi / 2), " + \uC7A5\uAE30\uC694\uC591 ", pct(R.hi / 2 * R.ltc), s.famEx ? " · 고용 제외(가족)" : ` + 고용 ${pct(R.ei / 2)}`, ") \xB7 \uC0AC\uC5C5\uC8FC ", React.createElement("b", null, pct(bRate), "%"), s.famEx ? "(근로자와 같은 3가지 · 고용·산재 제외(가족))" : React.createElement(React.Fragment, null, "(\uADFC\uB85C\uC790\uC640 \uAC19\uC740 4\uAC00\uC9C0 + \uACE0\uC6A9\uC548\uC815\xB7\uC9C1\uC5C5\uB2A5\uB825\uAC1C\uBC1C ", pct(s.eiBiz), iaRate ? ` + 산재 ${pct(iaRate)}` : ", 산재 별도", ")"), " \u2014 \uC0C1\xB7\uD558\uD55C\xB7\uB05D\uC218 \uCC98\uB9AC \uC804 \uC694\uC728."), React.createElement(NoteItem, {
+  }, "\uADFC\uB85C\uC790 ", React.createElement("b", null, pct(wRate), "%"), "(", s.npEx ? "국민연금 제외(60세 이상) · " : `국민연금 ${pct(R.np / 2)} + `, "\uAC74\uAC15 ", pct(R.hi / 2), " + \uC7A5\uAE30\uC694\uC591 ", pct(R.hi / 2 * R.ltc), s.famEx ? " · 고용 제외(가족)" : ` + 고용 ${pct(R.ei / 2)}`, ") \xB7 \uC0AC\uC5C5\uC8FC ", React.createElement("b", null, pct(bRate), "%"), s.famEx ? "(근로자와 같은 3가지 · 고용·산재 제외(가족))" : React.createElement(React.Fragment, null, "(\uADFC\uB85C\uC790\uC640 \uAC19\uC740 4\uAC00\uC9C0 + \uACE0\uC6A9\uC548\uC815\xB7\uC9C1\uC5C5\uB2A5\uB825\uAC1C\uBC1C ", pct(s.eiBiz), iaRate ? ` + 산재 ${pct(iaRate)}` : ", 산재 별도", ")"), " \u2014 \uC0C1\xB7\uD558\uD55C\xB7\uB05D\uC218 \uCC98\uB9AC \uC804 \uC694\uC728."), React.createElement(NoteItem, {
     t: "\uAD6D\uBBFC\uC5F0\uAE08 \uAE30\uC900\uC18C\uB4DD\uC6D4\uC561 \uD558\uD55C\xB7\uC0C1\uD55C"
   }, "2025.7.~2026.6. 40\uB9CC~637\uB9CC \uC6D0, 2026.7.~2027.6. 41\uB9CC~659\uB9CC \uC6D0(\uAD6D\uBBFC\uC5F0\uAE08\uACF5\uB2E8). \uCC9C \uC6D0 \uBBF8\uB9CC \uBC84\uB9BC."), React.createElement(NoteItem, {
     t: "\uAC74\uAC15\uBCF4\uD5D8 \uC6D4 \uBCF4\uD5D8\uB8CC \uC0C1\uD55C\xB7\uD558\uD55C"
@@ -4069,7 +4118,9 @@ function BizIncomeCalc() {
     m: 0,
     ju: false,
     juWeekH: 40,
-    juDays: 4
+    juDays: 4,
+    y: Math.max(2026, TODAY.y),
+    keep3: false
   });
   const up = k => v => setS({
     ...s,
@@ -4078,9 +4129,12 @@ function BizIncomeCalc() {
   const [send, setSend] = useState(false);
   const h = Math.max(0, parseFloat(s.h) || 0),
     m = Math.min(59, Math.max(0, parseInt(s.m, 10) || 0));
+  const rate = +s.y >= 2027 && !s.keep3 ? 2 : 3,
+    pct = rate === 2 ? "2.2%" : "3.3%";
   const r = TAXCALC.bizIncome({
     wage: s.wage,
     hours: h + m / 60,
+    rate,
     ...(s.ju ? {
       juWeekH: parseFloat(s.juWeekH) || 0,
       juDays: parseInt(s.juDays, 10) || 0
@@ -4091,9 +4145,37 @@ function BizIncomeCalc() {
   const juTxt = `시급 ${won(s.wage)}원 × ${+r.juH.toFixed(2)}시간 × 주휴일 ${parseInt(s.juDays, 10) || 0}일`;
   return React.createElement(Card, null, React.createElement(CardTitle, {
     right: "\uC18C\uB4DD\uC138\uBC95 \uC81C129\uC870 \u2460 3\uD638 \xB7 \uC9C0\uBC29\uC138\uBC95 \uC81C103\uC870\uC75813"
-  }, "\uC0AC\uC5C5\uC18C\uB4DD \uC6D0\uCC9C\uC9D5\uC218(3.3%)"), React.createElement("div", {
+  }, "\uC0AC\uC5C5\uC18C\uB4DD \uC6D0\uCC9C\uC9D5\uC218(", pct, ")"), React.createElement("div", {
     style: calcGrid
   }, React.createElement(CalcField, {
+    label: "\uC9C0\uAE09 \uC5F0\uB3C4",
+    hint: "\uC9C0\uAE09\uC77C \uAE30\uC900 \u2014 2027.1.1. \uC774\uD6C4 \uC9C0\uAE09\uBD84\uC740 2.2%(\uAC1C\uC815\uC548)"
+  }, React.createElement("select", {
+    value: s.y,
+    onChange: e => up("y")(+e.target.value),
+    style: {
+      ...tInput,
+      width: "100%"
+    }
+  }, [2026, 2027].map(y => React.createElement("option", {
+    key: y,
+    value: y
+  }, y, "\uB144")))), +s.y >= 2027 && React.createElement(CalcField, {
+    label: "3% \uC720\uC9C0 \uB300\uC0C1",
+    hint: "\uAC04\uD3B8\uC7A5\uBD80\uB300\uC0C1 \uBCF4\uD5D8\uD310\uB9E4\uC6D0\xB7\uBC29\uBB38\uD310\uB9E4\uC6D0\xB7\uC74C\uB8CC\uD488\uBC30\uB2EC\uC6D0 \uB4F1"
+  }, React.createElement("span", {
+    style: {
+      display: "flex",
+      gap: 6,
+      alignItems: "center",
+      fontSize: 13,
+      padding: "9px 0"
+    }
+  }, React.createElement("input", {
+    type: "checkbox",
+    checked: s.keep3,
+    onChange: e => up("keep3")(e.target.checked)
+  }), " 3.3% \uADF8\uB300\uB85C")), React.createElement(CalcField, {
     label: "\uC2DC\uAE09"
   }, React.createElement(MoneyIn, {
     v: s.wage,
@@ -4128,7 +4210,7 @@ function BizIncomeCalc() {
     }
   })), React.createElement(CalcField, {
     label: "\uC8FC\uD734\uC218\uB2F9 \uD3EC\uD568",
-    hint: "\uC8FC\uD734\uBD84\uC744 \uCD1D\uAE09\uC5EC\uC561\uC5D0 \uB354\uD574 \uD568\uAED8 3.3%"
+    hint: `주휴분을 총급여액에 더해 함께 ${pct}`
   }, React.createElement("span", {
     style: {
       display: "flex",
@@ -4198,7 +4280,7 @@ function BizIncomeCalc() {
     }
   }, React.createElement("tbody", null, s.ju && calcRow("근무분", `시급 ${won(s.wage)}원 × ${hTxt}${cut ? " (원 미만 버림)" : ""}`, `${won(r.base)}원`), s.ju && calcRow("주휴분", r.juH ? `${juTxt} (1일분 원 미만 올림)` : "1주 소정근로시간 15시간 미만 — 주휴 없음(근로기준법 제18조 ③)", `${won(r.juPay)}원`), calcRow("총급여액", s.ju ? "근무분 + 주휴분" : `시급 ${won(s.wage)}원 × ${hTxt}${cut ? " (원 미만 버림)" : ""}`, `${won(r.gross)}원`, {
     big: true
-  }), calcRow("소득세(국세)", "총급여액 × 3% (10원 미만 버림)", `−${won(r.itax)}원`), calcRow("지방소득세(지방세)", "소득세 × 10% (10원 미만 버림)", `−${won(r.local)}원`), calcRow("공제액 합계", "국세 + 지방세 (총급여액의 약 3.3%)", `−${won(r.ded)}원`, {
+  }), calcRow("소득세(국세)", `총급여액 × ${rate}% (10원 미만 버림)`, `−${won(r.itax)}원`), calcRow("지방소득세(지방세)", "소득세 × 10% (10원 미만 버림)", `−${won(r.local)}원`), calcRow("공제액 합계", `국세 + 지방세 (총급여액의 약 ${pct})`, `−${won(r.ded)}원`, {
     col: C.warn
   }), calcRow("차인지급액", "총급여액 − 공제액 합계 = 실제 지급할 금액", `${won(r.net)}원`, {
     big: true
@@ -4212,13 +4294,13 @@ function BizIncomeCalc() {
       big: true
     }], ["공제액", "", {
       head: true
-    }], ["소득세(국세 3%)", `${won(r.itax)}원`], ["지방소득세(지방세 0.3%)", `${won(r.local)}원`], ["공제액 합계", `${won(r.ded)}원`], ["차인지급액", `${won(r.net)}원`, {
+    }], [`소득세(국세 ${rate}%)`, `${won(r.itax)}원`], [`지방소득세(지방세 ${rate / 10}%)`, `${won(r.local)}원`], ["공제액 합계", `${won(r.ded)}원`], ["차인지급액", `${won(r.net)}원`, {
       big: true
     }]],
-    note: `※ 사업소득(인적용역) 원천징수 3.3% 기준입니다.${s.ju ? " 주휴분도 용역 대가에 포함해 함께 원천징수했습니다." : ""} 소득세·지방소득세는 각각 10원 미만을 버렸습니다.`
+    note: `※ ${s.y}년 지급분 사업소득(인적용역) 원천징수 ${pct} 기준입니다.${rate === 2 ? " (2026.12.2. 국회 통과·공포 전 개정안)" : ""}${s.ju ? " 주휴분도 용역 대가에 포함해 함께 원천징수했습니다." : ""} 소득세·지방소득세는 각각 10원 미만을 버렸습니다.`
   }), React.createElement(NoteGrid, null, React.createElement(NoteItem, {
     t: "\uC138\uC728(\uBC95\uB839 \uC6D0\uBB38 \uD655\uC778 2026-10-30)"
-  }, "\uC18C\uB4DD\uC138\uBC95 \uC81C129\uC870 \u2460 3\uD638 \u2014 \uC6D0\uCC9C\uC9D5\uC218\uB300\uC0C1 \uC0AC\uC5C5\uC18C\uB4DD ", React.createElement("b", null, "100\uBD84\uC758 3"), ". \uC9C0\uBC29\uC138\uBC95 \uC81C103\uC870\uC75813 \u2460 \u2014 \uC6D0\uCC9C\uC9D5\uC218\uD558\uB294 \uC18C\uB4DD\uC138\uC758 ", React.createElement("b", null, "100\uBD84\uC758 10"), "\uC744 \uAC1C\uC778\uC9C0\uBC29\uC18C\uB4DD\uC138\uB85C \uD2B9\uBCC4\uC9D5\uC218. \uADF8\uB798\uC11C \uD569\uACC4 3.3%. \uB05D\uC218\uB294 \uAD6D\uACE0\uAE08 \uAD00\uB9AC\uBC95 \uC81C47\uC870\uC5D0 \uB530\uB77C 10\uC6D0 \uBBF8\uB9CC \uBC84\uB9BC(\uC2E4\uBB34, \uC6D0\uBB38 \uBBF8\uB300\uC870). \uC138\uC728\uC740 \uAC1C\uC815\uB420 \uC218 \uC788\uC2B5\uB2C8\uB2E4."), React.createElement(NoteItem, {
+  }, "\uC18C\uB4DD\uC138\uBC95 \uC81C129\uC870 \u2460 3\uD638 \u2014 \uC6D0\uCC9C\uC9D5\uC218\uB300\uC0C1 \uC0AC\uC5C5\uC18C\uB4DD ", React.createElement("b", null, "100\uBD84\uC758 3"), ". \uC9C0\uBC29\uC138\uBC95 \uC81C103\uC870\uC75813 \u2460 \u2014 \uC6D0\uCC9C\uC9D5\uC218\uD558\uB294 \uC18C\uB4DD\uC138\uC758 ", React.createElement("b", null, "100\uBD84\uC758 10"), "\uC744 \uAC1C\uC778\uC9C0\uBC29\uC18C\uB4DD\uC138\uB85C \uD2B9\uBCC4\uC9D5\uC218. \uADF8\uB798\uC11C \uD569\uACC4 3.3%. ", React.createElement("b", null, "2027.1.1. \uC774\uD6C4 \uC9C0\uAE09\uBD84\uC740 100\uBD84\uC758 2(\uD569\uACC4 2.2%)"), " \u2014 \uBCF4\uD5D8\uD310\uB9E4\uC6D0\xB7\uBC29\uBB38\uD310\uB9E4\uC6D0 \uB4F1 \uC77C\uBD80\uB294 3% \uC720\uC9C0(2026.12.2. \uAD6D\uD68C \uD1B5\uACFC, \uACF5\uD3EC \uC804). \uB05D\uC218\uB294 \uAD6D\uACE0\uAE08 \uAD00\uB9AC\uBC95 \uC81C47\uC870\uC5D0 \uB530\uB77C 10\uC6D0 \uBBF8\uB9CC \uBC84\uB9BC(\uC2E4\uBB34, \uC6D0\uBB38 \uBBF8\uB300\uC870). \uC138\uC728\uC740 \uAC1C\uC815\uB420 \uC218 \uC788\uC2B5\uB2C8\uB2E4."), React.createElement(NoteItem, {
     t: "1\uCC9C\uC6D0 \uBBF8\uB9CC\uB3C4 \uB5CC"
   }, "\uC18C\uB4DD\uC138\uBC95 \uC81C86\uC870 1\uD638\uB294 \uC6D0\uCC9C\uC9D5\uC218\uC138\uC561 1\uCC9C\uC6D0 \uBBF8\uB9CC\uC774\uBA74 \uAC77\uC9C0 \uC54A\uC9C0\uB9CC, \uAD04\uD638\uC5D0\uC11C ", React.createElement("b", null, "\uC778\uC801\uC6A9\uC5ED(\uBD80\uAC00\uAC00\uCE58\uC138\uBC95 \uC81C26\uC870 \u2460 15\uD638)\uC744 \uACC4\uC18D\xB7\uBC18\uBCF5 \uACF5\uAE09\uD55C \uB300\uAC00"), "\uB294 \uC81C\uC678(\uC2DC\uD589\uB839 \uC81C149\uC870\uC7583, 2024.2.29. \uC2E0\uC124) \u2014 \uC2DC\uAE09 \uAC15\uC0AC\xB7\uD504\uB9AC\uB79C\uC11C\uB294 \uC18C\uC561\uC774\uC5B4\uB3C4 \uC6D0\uCC9C\uC9D5\uC218."), React.createElement(NoteItem, {
     t: "\uC0AC\uC5C5\uC18C\uB4DD\uC774 \uB9DE\uB294\uC9C0 \uBA3C\uC800 \uD655\uC778"
@@ -5464,7 +5546,7 @@ function YearEndCalc() {
   }], ["65", "특별세액공제 계", u.spC || ""], ["66", "표준세액공제", u.std || "", {
     sub: u.std ? `특별공제·월세를 신청했을 때 결정세액 ${won(r.alt.dec)}원 → 13만 원이 유리` : ""
   }], ["70", "월세액", u.rentC || "", {
-    sub: s.rent ? !r.rent.ok ? "총급여 8천만 원(종합소득금액 7천만 원) 초과 → 공제 없음" : item ? `대상 ${won(r.rent.base)}원(1천만 원 한도) × ${r.rent.rate * 100}%` : "표준세액공제 선택 → 미적용" : ""
+    sub: s.rent ? !r.rent.ok ? "총급여 8천만 원(종합소득금액 7천만 원) 초과 → 공제 없음" : item ? `대상 ${won(r.rent.base)}원(${won(TAXCALC_YE[r.y].rentMax / 1e4)}만 원 한도) × ${r.rent.rate * 100}%` : "표준세액공제 선택 → 미적용" : ""
   }], ["71", "세액공제 계", u.credits, {
     b: true
   }], ["72", "결정세액(49 − 54 − 71)", r.dec, {
@@ -5562,7 +5644,7 @@ function YearEndCalc() {
     sum: sums.p
   }, fold("p")), React.createElement(CalcField, {
     label: "\uBC30\uC6B0\uC790",
-    hint: "150\uB9CC \xB7 \uC5F0 \uC18C\uB4DD\uAE08\uC561 100\uB9CC \uC6D0 \uC774\uD558(\uADFC\uB85C\uC18C\uB4DD\uB9CC\uC774\uBA74 \uCD1D\uAE09\uC5EC 500\uB9CC \uC6D0 \uC774\uD558)"
+    hint: r.y >= 2027 ? "150만 · 연 소득금액 300만 원 이하(2026.12.2. 국회 통과 개정안 — 공포 뒤 확인)" : "150만 · 연 소득금액 100만 원 이하(근로소득만이면 총급여 500만 원 이하)"
   }, React.createElement(CheckIn, {
     on: s.spouse,
     set: up("spouse"),
@@ -5778,7 +5860,7 @@ function YearEndCalc() {
     set: up("penIrp")
   })), React.createElement(CalcField, {
     label: "\uC6D4\uC138 \uC9C0\uAE09\uC561(1\uB144 \uD569\uACC4)",
-    hint: "15%(\uCD1D\uAE09\uC5EC 5,500\uB9CC \uC774\uD558 17%) \xB7 \uC5F0 1\uCC9C\uB9CC \uC6D0 \uD55C\uB3C4 \xB7 \uCD1D\uAE09\uC5EC 8\uCC9C\uB9CC \uC6D0 \uC774\uD558 \xB7 \uBB34\uC8FC\uD0DD \uC138\uB300\uC8FC \xB7 \uAD6D\uBBFC\uC8FC\uD0DD\uADDC\uBAA8(\uC790\uB140 3\uBA85\u2191 100\u33A1) \uB610\uB294 \uAE30\uC900\uC2DC\uAC00 4\uC5B5 \uC6D0 \uC774\uD558"
+    hint: `15%(총급여 5,500만 이하 17%) · 연 ${won(TAXCALC_YE[r.y].rentMax / 1e4)}만 원 한도${r.y >= 2027 ? "(개정안)" : ""} · 총급여 8천만 원 이하 · 무주택 세대주 · 국민주택규모(자녀 3명↑ 100㎡) 또는 기준시가 4억 원 이하`
   }, React.createElement(MoneyIn, {
     v: s.rent,
     set: up("rent")
@@ -6013,7 +6095,7 @@ function YearEndCalc() {
     t: "1\uB144 \uD658\uC0B0 \xB7 \uC790\uB3D9 \uCE78"
   }, "\uAE09\uC5EC\uB300\uC7A5 \uD55C \uB2EC \uAE08\uC561 \xD7 \uADFC\uBB34 \uAC1C\uC6D4 \uC218(\uC6D4\uAE09\uC774 \uBC14\uB010 \uB2EC\uC774 \uC788\uC73C\uBA74 \uD3C9\uADE0 \uC6D4\uAE09\uC73C\uB85C). \uACF5\uC81C \uCE78\uC744 \uBE44\uC6B0\uBA74 4\uB300\uBCF4\uD5D8\uC740 \uADF8 \uD574 7\uC6D4 \uC694\uC728\xB7\uC0C1\uD558\uD55C, \uC18C\uB4DD\uC138\uB294 \uADFC\uB85C\uC18C\uB4DD \uAC04\uC774\uC138\uC561\uD45C(2026.2.27. \uAC1C\uC815 [\uBCC4\uD45C 2], \uAC00\uC871 \uC218 = \uBCF8\uC778 + \uBC30\uC6B0\uC790 + \uBD80\uC591\uAC00\uC871, 8~20\uC138 \uC790\uB140 = \uC790\uB140\uC138\uC561\uACF5\uC81C \uCE78)\uB85C \uCC44\uC6C1\uB2C8\uB2E4. \uC0C1\uC5EC\uC758 4\uB300\uBCF4\uD5D8\uC740 \uB123\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4."), React.createElement(NoteItem, {
     t: `${r.y}년 귀속 기준`
-  }, "\uC138\uC728 6~45%(\uC81C55\uC870) \xB7 \uADFC\uB85C\uC18C\uB4DD\uC138\uC561\uACF5\uC81C 55%/30%, \uCD1D\uAE09\uC5EC 3,300\uB9CC \uC774\uD558 \uD55C\uB3C4 74\uB9CC(\uC81C59\uC870) \u2014 2025\xB72026 \uAC19\uC74C. \uC790\uB140\uC138\uC561\uACF5\uC81C ", React.createElement("b", null, r.kidBorn, "\uB144 \uC774\uC804 \uCD9C\uC0DD"), "(", r.kidTxt, ") 1\uBA85 25\uB9CC\xB72\uBA85 55\uB9CC\xB73\uBA85\uBD80\uD130 1\uBA85\uB2F9 40\uB9CC, \uCD9C\uC0B0\xB7\uC785\uC591 30\xB750\xB770\uB9CC(\uC81C59\uC870\uC7582", r.y >= 2026 ? " — 본문 13세 이상, 2026.4.21. 개정 부칙 제2조로 2026년 9세(2017년생 제외)·2027년 10세·2028년 11세·2029년 12세" : "", "). \uC2E0\uC6A9\uCE74\uB4DC \uD55C\uB3C4 \uCD1D\uAE09\uC5EC 7\uCC9C\uB9CC \uC774\uD558 300\uB9CC\xB7\uCD08\uACFC 250\uB9CC", TAXCALC_YE[r.y].cardKid ? React.createElement(React.Fragment, null, " \u2014 ", React.createElement("b", null, "20\uC138 \uC774\uD558 \uC790\uB140 1\uBA85 350\uB9CC(275\uB9CC)\xB72\uBA85 \uC774\uC0C1 400\uB9CC(300\uB9CC)")) : "", ", \uC804\uD1B5\uC2DC\uC7A5\xB7\uB300\uC911\uAD50\uD1B5(7\uCC9C\uB9CC \uC774\uD558\uB294 \uBB38\uD654\uCCB4\uC721 \uD3EC\uD568) \uCD94\uAC00 300\uB9CC/200\uB9CC(\uC870\uD2B9\uBC95 \uC81C126\uC870\uC7582). \uACE0\uD5A5\uC0AC\uB791 10\uB9CC \uC6D0\uAE4C\uC9C0 100/110", TAXCALC_YE[r.y].home40 ? " · 20만 원까지 40%" : "", " \xB7 \uADF8 \uC704 15%(\uC81C58\uC870). \uC5F0\uAE08\uACC4\uC88C \uC5F0\uAE08\uC800\uCD95 600\uB9CC\xB7\uD569\uC0B0 900\uB9CC \xD7 12%(\uCD1D\uAE09\uC5EC 5,500\uB9CC \uC774\uD558 15%, \uC18C\uB4DD\uC138\uBC95 \uC81C59\uC870\uC7583). \uC6D4\uC138 1\uCC9C\uB9CC \xD7 15%(\uCD1D\uAE09\uC5EC 5,500\uB9CC \uC774\uD558 17%), \uCD1D\uAE09\uC5EC 8\uCC9C\uB9CC \uC774\uD558(\uC870\uD2B9\uBC95 \uC81C95\uC870\uC7582)."), React.createElement(NoteItem, {
+  }, "\uC138\uC728 6~45%(\uC81C55\uC870) \xB7 \uADFC\uB85C\uC18C\uB4DD\uC138\uC561\uACF5\uC81C 55%/30%, \uCD1D\uAE09\uC5EC 3,300\uB9CC \uC774\uD558 \uD55C\uB3C4 74\uB9CC(\uC81C59\uC870) \u2014 2025\xB72026 \uAC19\uC74C. \uC790\uB140\uC138\uC561\uACF5\uC81C ", React.createElement("b", null, r.kidBorn, "\uB144 \uC774\uC804 \uCD9C\uC0DD"), "(", r.kidTxt, ") 1\uBA85 25\uB9CC\xB72\uBA85 55\uB9CC\xB73\uBA85\uBD80\uD130 1\uBA85\uB2F9 40\uB9CC, \uCD9C\uC0B0\xB7\uC785\uC591 30\xB750\xB770\uB9CC(\uC81C59\uC870\uC7582", r.y >= 2026 ? " — 본문 13세 이상, 2026.4.21. 개정 부칙 제2조로 2026년 9세(2017년생 제외)·2027년 10세·2028년 11세·2029년 12세" : "", "). \uC2E0\uC6A9\uCE74\uB4DC \uD55C\uB3C4 \uCD1D\uAE09\uC5EC 7\uCC9C\uB9CC \uC774\uD558 300\uB9CC\xB7\uCD08\uACFC 250\uB9CC", TAXCALC_YE[r.y].cardKid ? React.createElement(React.Fragment, null, " \u2014 ", React.createElement("b", null, "20\uC138 \uC774\uD558 \uC790\uB140 1\uBA85 350\uB9CC(275\uB9CC)\xB72\uBA85 \uC774\uC0C1 400\uB9CC(300\uB9CC)")) : "", ", \uC804\uD1B5\uC2DC\uC7A5\xB7\uB300\uC911\uAD50\uD1B5(7\uCC9C\uB9CC \uC774\uD558\uB294 \uBB38\uD654\uCCB4\uC721 \uD3EC\uD568) \uCD94\uAC00 300\uB9CC/200\uB9CC(\uC870\uD2B9\uBC95 \uC81C126\uC870\uC7582). \uACE0\uD5A5\uC0AC\uB791 10\uB9CC \uC6D0\uAE4C\uC9C0 100/110", TAXCALC_YE[r.y].home40 ? " · 20만 원까지 40%" : "", " \xB7 \uADF8 \uC704 15%(\uC81C58\uC870). \uC5F0\uAE08\uACC4\uC88C \uC5F0\uAE08\uC800\uCD95 600\uB9CC\xB7\uD569\uC0B0 900\uB9CC \xD7 12%(\uCD1D\uAE09\uC5EC 5,500\uB9CC \uC774\uD558 15%, \uC18C\uB4DD\uC138\uBC95 \uC81C59\uC870\uC7583). \uC6D4\uC138 ", won(TAXCALC_YE[r.y].rentMax / 1e4), "\uB9CC \xD7 15%(\uCD1D\uAE09\uC5EC 5,500\uB9CC \uC774\uD558 17%), \uCD1D\uAE09\uC5EC 8\uCC9C\uB9CC \uC774\uD558(\uC870\uD2B9\uBC95 \uC81C95\uC870\uC7582)", r.y >= 2027 ? " — 1,400만 원 한도는 2026.12.2. 국회 통과·공포 전 개정안" : "", "."), React.createElement(NoteItem, {
     t: "\uD45C\uC900\uC138\uC561\uACF5\uC81C \uBE44\uAD50 (\uC81C59\uC870\uC7584 \u2468)"
   }, "\uAC74\uAC15\xB7\uACE0\uC6A9\uBCF4\uD5D8\uB8CC \uC18C\uB4DD\uACF5\uC81C, \uBCF4\uD5D8\xB7\uC758\uB8CC\xB7\uAD50\uC721\xB7\uAE30\uBD80\uAE08 \uC138\uC561\uACF5\uC81C, \uC6D4\uC138 \uC138\uC561\uACF5\uC81C\uB97C \uD558\uB098\uB3C4 \uC2E0\uCCAD\uD558\uC9C0 \uC54A\uC73C\uBA74 13\uB9CC \uC6D0. \uB450 \uACBD\uC6B0\uB97C \uBAA8\uB450 \uACC4\uC0B0\uD574 \uACB0\uC815\uC138\uC561\uC774 \uC801\uC740 \uCABD\uC744 \uBCF4\uC5EC \uC90D\uB2C8\uB2E4(\uC815\uCE58\uC790\uAE08\xB7\uACE0\uD5A5\uC0AC\uB791\xB7\uC5F0\uAE08\uACC4\uC88C\xB7\uC2E0\uC6A9\uCE74\uB4DC\uB294 \uC591\uCABD \uB2E4 \uC801\uC6A9)."), React.createElement(NoteItem, {
     t: "\uC8FC\uD0DD\uC790\uAE08 \xB7 \uC8FC\uD0DD\uCCAD\uC57D (\uC18C\uB4DD\uC138\uBC95 \uC81C52\uC870 \u2463~\u2465 \xB7 \uC870\uD2B9\uBC95 \uC81C87\uC870 \xB7 \uC81C132\uC870\uC7582)"
@@ -6837,7 +6919,7 @@ function YangdoCalc() {
     t: "\uD655\uC778\uD560 \uAC83"
   }, "\uBE44\uACFC\uC138 \uC694\uAC74(\uC81C89\uC870 \u2460 3\uD638\xB7\uC2DC\uD589\uB839 \uC81C154\uC870) \xB7 \uC911\uACFC \uC81C\uC678 \uC0AC\uC720(\uC2DC\uD589\uB839 \uC81C167\uC870\uC7583\xB7\uC81C167\uC870\uC75810) \xB7 \uAC10\uBA74 \uC694\uAC74\uACFC \uD55C\uB3C4(\uC870\uD2B9\uBC95 \uC81C133\uC870) \xB7 \uAC19\uC740 \uD574 \uC5EC\uB7EC \uAC74 \uC591\uB3C4 \uC2DC \uD569\uC0B0 \uBE44\uAD50\uACFC\uC138(\uC81C104\uC870 \u2464)\uC640 \uCC28\uC190 \uD1B5\uC0B0 \xB7 \uC99D\uC5EC\uBC1B\uC740 \uC790\uC0B0\uC758 \uC774\uC6D4\uACFC\uC138(\uC81C97\uC870\uC7582)."), React.createElement(NoteItem, {
     t: "\uACC4\uC0B0 \uAE30\uC900(\uBC95\uB839 \uC6D0\uBB38 \uD655\uC778 2026-11-17)"
-  }, "\uC911\uACFC \uD55C\uC2DC \uBC30\uC81C\uB294 2026-05-09 \uC591\uB3C4\uBD84\uAE4C\uC9C0(\uC2DC\uD589\uB839 \uC81C167\uC870\uC75810 \u2460 12\uC7582). \uC7A5\uD2B9\uACF5\uC740 \uC911\uACFC\xB7\uBBF8\uB4F1\uAE30\xB7\uBD84\uC591\uAD8C \uC81C\uC678, \uD45C 2 \uB294 \uC591\uB3C4\uC77C \uD604\uC7AC 1\uC8FC\uD0DD + \uAC70\uC8FC 2\uB144 \uC774\uC0C1. \uC0C1\uC18D \uC790\uC0B0\uC740 \uC7A5\uD2B9\uACF5 = \uC0C1\uC18D\uAC1C\uC2DC\uC77C, \uC138\uC728 = \uD53C\uC0C1\uC18D\uC778 \uCDE8\uB4DD\uC77C\uBD80\uD130. \uB05D\uC218: \uACFC\uC138\uD45C\uC900 \uC6D0 \uBBF8\uB9CC, \uC138\uC561 10\uC6D0 \uBBF8\uB9CC \uBC84\uB9BC. \uC815\uB2F5 \uB300\uC870 = \uAD6D\uC138\uCCAD \u300C2026\uB144 \uC8FC\uD0DD\uACFC \uC138\uAE08\u300D \uACC4\uC0B0 \uC0AC\uB840."), React.createElement(NoteItem, {
+  }, "\uC911\uACFC \uD55C\uC2DC \uBC30\uC81C\uB294 2026-05-09 \uC591\uB3C4\uBD84\uAE4C\uC9C0(\uC2DC\uD589\uB839 \uC81C167\uC870\uC75810 \u2460 12\uC7582). \uC870\uC815\uB300\uC0C1\uC9C0\uC5ED \uC911\uACFC \uAC00\uC0B0\uC728\uC740 2027\uB144 \uC591\uB3C4 2\uC8FC\uD0DD 5%p\xB73\uC8FC\uD0DD \uC774\uC0C1 10%p, 2028\uB144 10%p\xB715%p\uB85C \uD55C\uC2DC \uC778\uD558(2026.12.2. \uAD6D\uD68C \uD1B5\uACFC\xB7\uACF5\uD3EC \uC804 \uAC1C\uC815\uC548). \uC7A5\uD2B9\uACF5\uC740 \uC911\uACFC\xB7\uBBF8\uB4F1\uAE30\xB7\uBD84\uC591\uAD8C \uC81C\uC678, \uD45C 2 \uB294 \uC591\uB3C4\uC77C \uD604\uC7AC 1\uC8FC\uD0DD + \uAC70\uC8FC 2\uB144 \uC774\uC0C1. \uC0C1\uC18D \uC790\uC0B0\uC740 \uC7A5\uD2B9\uACF5 = \uC0C1\uC18D\uAC1C\uC2DC\uC77C, \uC138\uC728 = \uD53C\uC0C1\uC18D\uC778 \uCDE8\uB4DD\uC77C\uBD80\uD130. \uB05D\uC218: \uACFC\uC138\uD45C\uC900 \uC6D0 \uBBF8\uB9CC, \uC138\uC561 10\uC6D0 \uBBF8\uB9CC \uBC84\uB9BC. \uC815\uB2F5 \uB300\uC870 = \uAD6D\uC138\uCCAD \u300C2026\uB144 \uC8FC\uD0DD\uACFC \uC138\uAE08\u300D \uACC4\uC0B0 \uC0AC\uB840."), React.createElement(NoteItem, {
     t: "\uBC18\uC601\uD558\uC9C0 \uC54A\uC740 \uAC83"
   }, "2023\uB144 \uC804 \uC591\uB3C4 \xB7 \uC8FC\uC2DD\xB7\uD30C\uC0DD\uC0C1\uD488\xB7\uC2E0\uD0C1\uC218\uC775\uAD8C \xB7 \uBE44\uAC70\uC8FC\uC790 \xB7 \uC774\uC6D4\uACFC\uC138\xB7\uBD80\uB2F9\uD589\uC704 \uACC4\uC0B0 \xB7 \uC870\uD569\uC6D0\uC785\uC8FC\uAD8C \uAD00\uB9AC\uCC98\uBD84 \uC804\uD6C4 \uCC28\uC775 \uAD6C\uBD84 \xB7 \uBD80\uB2F4\uBD80\uC99D\uC5EC \xB7 \uC2E0\uACE0\xB7\uB0A9\uBD80\uC9C0\uC5F0 \uAC00\uC0B0\uC138(\uAC00\uC0B0\uC138 \uD0ED).")));
 }
