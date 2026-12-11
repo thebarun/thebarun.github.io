@@ -3384,7 +3384,7 @@ function PayInsCalc() {
   const [s, setS] = useState({
     gross: 0,
     nontax: 200000,
-    ym: todayISO().slice(0, 7),
+    ym: typeof VIEW !== "undefined" && VIEW.y !== TODAY.y ? VIEW.y + "-01" : todayISO().slice(0, 7),
     fam: 1,
     kids: 0,
     eiBiz: 0.0025,
@@ -3948,7 +3948,7 @@ function DailyCalc() {
   const [s, setS] = useState({
     wage: 0,
     days: 1,
-    ym: todayISO().slice(0, 7),
+    ym: typeof VIEW !== "undefined" && VIEW.y !== TODAY.y ? VIEW.y + "-01" : todayISO().slice(0, 7),
     each: true,
     full: false,
     eiBiz: 0.0025,
@@ -4119,7 +4119,7 @@ function BizIncomeCalc() {
     ju: false,
     juWeekH: 40,
     juDays: 4,
-    y: Math.max(2026, TODAY.y),
+    y: typeof VIEW !== "undefined" && VIEW.y !== TODAY.y ? VIEW.y : Math.max(2026, TODAY.y),
     keep3: false
   });
   const up = k => v => setS({
@@ -4335,7 +4335,7 @@ function NetGrossCalc() {
   const [s, setS] = useState({
     net: 0,
     nontax: 200000,
-    ym: todayISO().slice(0, 7),
+    ym: typeof VIEW !== "undefined" && VIEW.y !== TODAY.y ? VIEW.y + "-01" : todayISO().slice(0, 7),
     fam: 1,
     kids: 0,
     eiBiz: 0.0025
@@ -4474,7 +4474,7 @@ function NetGrossCalc() {
 }
 function MinWageCalc() {
   const [s, setS] = useState({
-    y: TODAY.y,
+    y: typeof VIEW !== "undefined" && VIEW.y !== TODAY.y ? VIEW.y : TODAY.y,
     unit: "month",
     pay: 0,
     weekH: 40,
@@ -5353,7 +5353,7 @@ function YeForm({
   }, v === "" ? "" : typeof v === "number" ? won(v) : v)))));
 }
 function YearEndCalc() {
-  const y0 = TODAY.m >= 3 ? TODAY.y : TODAY.y - 1;
+  const y0 = typeof VIEW !== "undefined" && VIEW.y !== TODAY.y ? VIEW.y : TODAY.m >= 3 ? TODAY.y : TODAY.y - 1;
   const [s, setS] = useState({
     y: y0,
     months: 12,
