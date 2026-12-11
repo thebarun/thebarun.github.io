@@ -4599,7 +4599,7 @@ function MinWageCalc() {
 }
 const DOW_KO = ["일", "월", "화", "수", "목", "금", "토"];
 function JuhyuCalc() {
-  const ym0 = todayISO().slice(0, 7),
+  const ym0 = typeof VIEW !== "undefined" && VIEW.y !== TODAY.y ? VIEW.y + "-01" : todayISO().slice(0, 7),
     last0 = new Date(+ym0.slice(0, 4), +ym0.slice(5, 7), 0).getDate();
   const [s, setS] = useState({
     wage: 0,
@@ -4909,7 +4909,7 @@ function JuhyuCalc() {
   }, "\uC6D4\uAE09\uC5D0\uB294 \uC8FC\uD734\uAC00 \uC774\uBBF8 \uB4E4\uC5B4 \uC788\uC74C \u2014 \uC8FC 40\uC2DC\uAC04 \uC6D4 \uAE30\uC900\uC2DC\uAC04 209\uC2DC\uAC04 = (40 + 8) \xD7 365 \xF7 7 \xF7 12 \uC911 \uC8FC\uD734 \uC57D 34.76\uC2DC\uAC04(\uCD5C\uC800\uC784\uAE08\uBC95 \uC2DC\uD589\uB839 \uC81C5\uC870 \u2460 3\uD638). \uADF8\uB798\uC11C \uC6D4\uAE09\uC81C\uB294 \uB530\uB85C \uC8FC\uD734\uC218\uB2F9\uC744 \uB354 \uC8FC\uC9C0 \uC54A\uACE0, \uC704 '\uC6D4\uAE09\uC81C \uD658\uC0B0'\uC740 \uCC38\uACE0\uC6A9.")));
 }
 function ProrateCalc() {
-  const ym0 = todayISO().slice(0, 7),
+  const ym0 = typeof VIEW !== "undefined" && VIEW.y !== TODAY.y ? VIEW.y + "-01" : todayISO().slice(0, 7),
     last0 = new Date(+ym0.slice(0, 4), +ym0.slice(5, 7), 0).getDate();
   const [s, setS] = useState({
     monthly: 0,
@@ -7138,7 +7138,10 @@ const PAYDIV_INIT = {
   small: false
 };
 function PayDivOneYear() {
-  const [s, setS] = useState(PAYDIV_INIT);
+  const [s, setS] = useState(typeof VIEW !== "undefined" && VIEW.y !== TODAY.y ? {
+    ...PAYDIV_INIT,
+    y: VIEW.y
+  } : PAYDIV_INIT);
   const up = k => v => setS(o => ({
     ...o,
     [k]: v
@@ -7401,7 +7404,10 @@ const PDPLAN_INIT = {
   small: false
 };
 function PayDivPlanCalc() {
-  const [s, setS] = useState(PDPLAN_INIT);
+  const [s, setS] = useState(typeof VIEW !== "undefined" && VIEW.y !== TODAY.y ? {
+    ...PDPLAN_INIT,
+    y: VIEW.y
+  } : PDPLAN_INIT);
   const up = k => v => setS(o => ({
     ...o,
     [k]: v
@@ -7770,7 +7776,10 @@ const PDFAM_INIT = {
   }]
 };
 function PayDivFamilyCalc() {
-  const [s, setS] = useState(PDFAM_INIT);
+  const [s, setS] = useState(typeof VIEW !== "undefined" && VIEW.y !== TODAY.y ? {
+    ...PDFAM_INIT,
+    y: VIEW.y
+  } : PDFAM_INIT);
   const up = k => v => setS(o => ({
     ...o,
     [k]: v
