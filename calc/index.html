@@ -3044,15 +3044,33 @@ const RateWarn = ({
     fontSize: 12
   }
 }, "\uC0C8 \uC694\uC728\xB7\uC0C1\uD558\uD55C\uC744 \uD655\uC778\uD574 TAXCALC_RATES \xB7 TAXCALC_NP_LIMITS \uC5D0 \uB123\uC5B4 \uB2EC\uB77C\uACE0 \uD074\uB85C\uB4DC\uC5D0 \uC694\uCCAD\uD558\uC138\uC694(\uAE30\uB2A5\uC0C1\uC138.md '\uC138\uBB34 \uACC4\uC0B0\uAE30')."));
+const CalcTabs = ({
+  items,
+  value,
+  onPick,
+  last
+}) => React.createElement("div", {
+  style: {
+    display: "flex",
+    gap: 6,
+    flexWrap: "wrap",
+    marginBottom: last ? 14 : 8
+  }
+}, items.map(([k, t]) => React.createElement(Pill, {
+  key: k,
+  label: t,
+  active: value === k,
+  onClick: () => onPick(k),
+  color: C.accent
+})));
 const NoteGrid = ({
   children
 }) => React.createElement("div", {
   style: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(min(340px, 100%), 1fr))",
+    display: "flex",
+    flexWrap: "wrap",
     gap: 10,
-    marginTop: 16,
-    alignItems: "start"
+    marginTop: 16
   }
 }, children);
 const NoteItem = ({
@@ -3061,7 +3079,9 @@ const NoteItem = ({
   children
 }) => React.createElement("div", {
   style: {
-    gridColumn: wide ? "1 / -1" : "auto",
+    flex: wide ? "1 1 100%" : "1 1 min(340px, 100%)",
+    minWidth: 0,
+    boxSizing: "border-box",
     background: C.soft,
     border: "none",
     borderRadius: 14,
@@ -3413,40 +3433,70 @@ function PayInsCalc() {
     wRate = (s.npEx ? 0 : R.np / 2) + R.hi / 2 * (1 + R.ltc) + eiW,
     iaRate = (parseFloat(s.ia) || 0) / 100,
     bRate = wRate + (s.famEx ? 0 : s.eiBiz + iaRate);
-  const line = (t, f, w, b, opt = {}) => React.createElement("tr", {
-    key: t,
-    style: opt.bold ? {
-      fontWeight: 600
-    } : null
-  }, React.createElement("td", {
-    style: {
+  const narrow = window.innerWidth < 768;
+  const insTd = {
       ...calcTd,
-      fontWeight: 600,
-      whiteSpace: "nowrap"
-    }
-  }, t), React.createElement("td", {
-    style: {
-      ...calcTd,
-      color: C.sub,
-      fontWeight: 400
-    }
-  }, f), React.createElement("td", {
-    style: {
-      ...calcTd,
+      verticalAlign: "baseline"
+    },
+    insAmt = {
+      ...insTd,
       textAlign: "right",
       whiteSpace: "nowrap",
+      minWidth: narrow ? 0 : 120,
+      ...(narrow ? {
+        padding: "4px 2px 8px"
+      } : null)
+    },
+    insTr = narrow ? {
+      display: "grid",
+      gridTemplateColumns: "repeat(3, 1fr)"
+    } : null;
+  const line = (t, f, all, w, b, opt = {}) => {
+    const st = {
+      ...insAmt,
       color: opt.big ? C.accent : opt.ok ? C.ok : C.ink,
-      fontSize: opt.big ? 15 : 13
-    }
-  }, w), React.createElement("td", {
-    style: {
-      ...calcTd,
-      textAlign: "right",
-      whiteSpace: "nowrap",
-      color: opt.big ? C.accent : opt.ok ? C.ok : C.ink,
-      fontSize: opt.big ? 15 : 13
-    }
-  }, b));
+      fontSize: opt.big && !narrow ? 15 : 13
+    };
+    return React.createElement("tr", {
+      key: t,
+      style: {
+        ...insTr,
+        fontWeight: opt.bold ? 600 : 400
+      }
+    }, React.createElement("td", {
+      style: {
+        ...insTd,
+        fontWeight: 600,
+        ...(narrow ? {
+          gridColumn: "1 / -1",
+          borderBottom: "none",
+          padding: "8px 2px 0"
+        } : {
+          whiteSpace: "nowrap"
+        })
+      }
+    }, t, narrow && React.createElement("div", {
+      style: {
+        fontSize: 11,
+        color: C.sub,
+        fontWeight: 400
+      }
+    }, f)), React.createElement("td", {
+      style: st
+    }, all), React.createElement("td", {
+      style: st
+    }, w), React.createElement("td", {
+      style: st
+    }, b), !narrow && React.createElement("td", {
+      style: {
+        ...insTd,
+        color: C.sub,
+        fontWeight: 400,
+        width: "100%",
+        paddingLeft: 36
+      }
+    }, f));
+  };
   return React.createElement(Card, null, React.createElement(CardTitle, {
     right: `${r.y}년 4대보험 요율${r.warn.length ? " · 확인 필요" : ""}`
   }, "\uAE09\uC5EC\xB74\uB300\uBCF4\uD5D8"), React.createElement("div", {
@@ -3573,43 +3623,50 @@ function PayInsCalc() {
       marginTop: 14
     }
   }, "\uC6D4 \uCD1D\uC9C0\uAE09\uC561\uC744 \uB123\uC73C\uBA74 \uACC4\uC0B0\uD569\uB2C8\uB2E4.") : React.createElement("table", {
-    className: "calc-res",
+    className: "ins-res",
     style: {
+      display: narrow ? "block" : "table",
       width: "100%",
       borderCollapse: "collapse",
       marginTop: 14,
       fontSize: 13
     }
-  }, React.createElement("thead", null, React.createElement("tr", {
+  }, React.createElement("thead", {
+    style: narrow ? {
+      display: "block"
+    } : null
+  }, React.createElement("tr", {
     style: {
+      ...insTr,
       color: C.sub,
       fontSize: 12
     }
-  }, React.createElement("th", {
+  }, !narrow && React.createElement("th", {
     style: {
-      ...calcTd,
+      ...insTd,
       textAlign: "left"
     }
   }, "\uD56D\uBAA9"), React.createElement("th", {
-    style: {
-      ...calcTd,
-      textAlign: "left"
-    }
-  }, "\uACC4\uC0B0"), React.createElement("th", {
-    style: {
-      ...calcTd,
-      textAlign: "right"
-    }
+    style: insAmt
+  }, "\uC804\uCCB4(\uB098\uB204\uAE30 \uC804)"), React.createElement("th", {
+    style: insAmt
   }, "\uADFC\uB85C\uC790"), React.createElement("th", {
+    style: insAmt
+  }, "\uC0AC\uC5C5\uC8FC"), !narrow && React.createElement("th", {
     style: {
-      ...calcTd,
-      textAlign: "right"
+      ...insTd,
+      textAlign: "left",
+      paddingLeft: 36
     }
-  }, "\uC0AC\uC5C5\uC8FC"))), React.createElement("tbody", null, line("총지급액", `과세 급여 ${won(r.taxable)}원(4대보험·소득세 기준) = 총지급액 − 비과세 ${won(s.nontax || 0)}원`, amt(s.gross, ""), amt(s.gross, "")), r.ins.rows.map(x => line(x.t, x.f, amt(x.w, "−"), amt(x.b, "+"))), du && line("두루누리 지원", du.f, du.ok ? amt(du.w, "+") : "", du.ok ? amt(du.b, "−") : "", {
+  }, "\uACC4\uC0B0"))), React.createElement("tbody", {
+    style: narrow ? {
+      display: "block"
+    } : null
+  }, line("총지급액", `과세 급여 ${won(r.taxable)}원(4대보험·소득세 기준) = 총지급액 − 비과세 ${won(s.nontax || 0)}원`, "", amt(s.gross, ""), amt(s.gross, "")), r.ins.rows.map(x => line(x.t, x.f, amt(x.w + x.b, ""), amt(x.w, "−"), amt(x.b, "+"))), du && line("두루누리 지원", du.f, du.ok ? amt(du.w + du.b, "−") : "", du.ok ? amt(du.w, "+") : "", du.ok ? amt(du.b, "−") : "", {
     ok: du.ok
-  }), line("근로소득세", r.it ? r.it.how : "데이터\\간이세액표.js 를 못 읽음 — 0원으로 계산", amt(r.itax, "−"), ""), line("지방소득세", "근로소득세 × 10%", amt(r.local, "−"), ""), line("공제·부담 합계", `노사 4대보험 합계 ${won(r.ins.w + r.ins.b)}원${du && du.ok ? "(두루누리 지원 뒤)" : ""}`, amt(r.ded, "−"), amt(r.ins.b, "+"), {
+  }), line("근로소득세", r.it ? r.it.how : "데이터\\간이세액표.js 를 못 읽음 — 0원으로 계산", "", amt(r.itax, "−"), ""), line("지방소득세", "근로소득세 × 10%", "", amt(r.local, "−"), ""), line("공제·부담 합계", `전체 = 노사 4대보험 합계${du && du.ok ? "(두루누리 지원 뒤)" : ""}`, amt(r.ins.w + r.ins.b, ""), amt(r.ded, "−"), amt(r.ins.b, "+"), {
     bold: true
-  }), line("실수령액 / 총 인건비", "근로자 = 총지급 − 공제 · 사업주 = 총지급 + 사업주 4대보험", `${won(r.net)}원`, `${won(r.cost)}원`, {
+  }), line("실수령액 / 총 인건비", "근로자 = 총지급 − 공제 · 사업주 = 총지급 + 사업주 4대보험", "", `${won(r.net)}원`, `${won(r.cost)}원`, {
     bold: true,
     big: true
   }))), !!s.gross && React.createElement(PaySendBtn, {
@@ -3639,7 +3696,7 @@ function PayInsCalc() {
     t: "\uAC74\uAC15\uBCF4\uD5D8 \uC6D4 \uBCF4\uD5D8\uB8CC \uC0C1\uD55C\xB7\uD558\uD55C"
   }, "(2026.1.~, \uBCF4\uAC74\uBCF5\uC9C0\uBD80\uACE0\uC2DC \uC81C2025-222\uD638): \uC9C1\uC7A5\uAC00\uC785\uC790 \uBCF4\uC218\uC6D4\uC561\uBCF4\uD5D8\uB8CC(\uB178\uC0AC \uD569\uACC4) \uC0C1\uD55C 9,183,480\uC6D0 \xB7 \uD558\uD55C 20,160\uC6D0 \u2014 \uBCF4\uC218\uC6D4\uC561\uC73C\uB85C \uC57D 1\uC5B5 2,773\uB9CC \uC6D0 \xB7 \uC57D 28\uB9CC \uC6D0. \uACC4\uC0B0\uC5D0 \uBC18\uC601\uD569\uB2C8\uB2E4(2026-10-24 #167)."), React.createElement(NoteItem, {
     t: "\uACC4\uC0B0 \uBC29\uC2DD \xB7 \uBC18\uC601\uD558\uC9C0 \uC54A\uC740 \uAC83"
-  }, "\uBCF4\uD5D8\uB8CC\uB294 10\uC6D0 \uBBF8\uB9CC \uBC84\uB9BC\uC73C\uB85C \uADFC\uC0AC \u2014 \uACF5\uB2E8 \uACE0\uC9C0\uC561\uACFC \uBA87\uC2ED \uC6D0 \uB2E4\uB97C \uC218 \uC788\uC2B5\uB2C8\uB2E4. \uAD6D\uBBFC\uC5F0\uAE08 60\uC138 \uC774\uC0C1 \uC81C\uC678 \uB4F1\uC740 \uBC18\uC601\uD558\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4. \uCD1D \uC778\uAC74\uBE44\uC5D0\uB294 \uD1F4\uC9C1\uAE09\uC5EC \uCDA9\uB2F9\xB7\uC5F0\uCC28\uC218\uB2F9 \uB4F1\uC740 \uB4E4\uC5B4\uAC00\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4."), React.createElement(DuruNote, {
+  }, "\uBCF4\uD5D8\uB8CC\uB294 10\uC6D0 \uBBF8\uB9CC \uBC84\uB9BC\uC73C\uB85C \uADFC\uC0AC \u2014 \uACF5\uB2E8 \uACE0\uC9C0\uC561\uACFC \uBA87\uC2ED \uC6D0 \uB2E4\uB97C \uC218 \uC788\uC2B5\uB2C8\uB2E4. \uAD6D\uBBFC\uC5F0\uAE08 60\uC138 \uC774\uC0C1 \uC81C\uC678\uB294 \uC704 '60\uC138 \uC774\uC0C1 \uADFC\uB85C\uC790' \uCE78\uC744 \uCCB4\uD06C\uD574\uC57C \uBC18\uC601\uB429\uB2C8\uB2E4. \uCD1D \uC778\uAC74\uBE44\uC5D0\uB294 \uD1F4\uC9C1\uAE09\uC5EC \uCDA9\uB2F9\xB7\uC5F0\uCC28\uC218\uB2F9 \uB4F1\uC740 \uB4E4\uC5B4\uAC00\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4."), React.createElement(DuruNote, {
     ym: s.ym
   }), React.createElement(NoteItem, {
     wide: true,
@@ -3929,20 +3986,12 @@ const ymKo = ym => `${+String(ym).slice(0, 4)}년 ${+String(ym).slice(5, 7)}월`
 const PAY_SUBS = [["pay", "세전 → 세후(실수령액)"], ["net", "세후 → 세전"], ["min", "최저임금 위반 확인"], ["pro", "급여 일할계산"], ["ju", "주휴수당"], ["biz", "사업소득(3.3%)"], ["day", "일용직 급여"]];
 function PayTab() {
   const [sub, setSub] = useMem("calc.paysub", "pay");
-  return React.createElement(React.Fragment, null, React.createElement("div", {
-    style: {
-      display: "flex",
-      gap: 6,
-      flexWrap: "wrap",
-      marginBottom: 10
-    }
-  }, PAY_SUBS.map(([k, t]) => React.createElement(Pill, {
-    key: k,
-    label: t,
-    active: sub === k,
-    onClick: () => setSub(k),
-    color: "#2F5D8C"
-  }))), sub === "pay" && React.createElement(PayInsCalc, null), sub === "net" && React.createElement(NetGrossCalc, null), sub === "min" && React.createElement(MinWageCalc, null), sub === "pro" && React.createElement(ProrateCalc, null), sub === "ju" && React.createElement(JuhyuCalc, null), sub === "biz" && React.createElement(BizIncomeCalc, null), sub === "day" && React.createElement(DailyCalc, null));
+  return React.createElement(React.Fragment, null, React.createElement(CalcTabs, {
+    last: true,
+    items: PAY_SUBS,
+    value: sub,
+    onPick: setSub
+  }), sub === "pay" && React.createElement(PayInsCalc, null), sub === "net" && React.createElement(NetGrossCalc, null), sub === "min" && React.createElement(MinWageCalc, null), sub === "pro" && React.createElement(ProrateCalc, null), sub === "ju" && React.createElement(JuhyuCalc, null), sub === "biz" && React.createElement(BizIncomeCalc, null), sub === "day" && React.createElement(DailyCalc, null));
 }
 function DailyCalc() {
   const [s, setS] = useState({
@@ -7319,19 +7368,12 @@ function PayDivOneYear() {
 function PayDivCalc() {
   const [mode, setMode] = useState("one");
   const M = [["one", "한 해 비교"], ["plan", "여러 해 계획"], ["ret", "퇴직금까지"], ["fam", "가족 주주"]];
-  return React.createElement(React.Fragment, null, React.createElement("div", {
-    style: {
-      display: "flex",
-      gap: 6,
-      flexWrap: "wrap",
-      marginBottom: 10
-    }
-  }, M.map(([k, t]) => React.createElement("button", {
-    key: k,
-    type: "button",
-    style: tBtn(mode === k),
-    onClick: () => setMode(k)
-  }, t))), React.createElement("div", {
+  return React.createElement(React.Fragment, null, React.createElement(CalcTabs, {
+    last: true,
+    items: M,
+    value: mode,
+    onPick: setMode
+  }), React.createElement("div", {
     hidden: mode !== "one"
   }, React.createElement(PayDivOneYear, null)), React.createElement("div", {
     hidden: mode !== "plan"
@@ -8074,35 +8116,17 @@ function CalcPage() {
       [grp[0]]: k
     }));
   };
-  return React.createElement(React.Fragment, null, React.createElement("div", {
-    style: {
-      display: "flex",
-      gap: 6,
-      flexWrap: "wrap",
-      marginBottom: grp[2].length ? 8 : 14
-    }
-  }, G.map(g => React.createElement(Pill, {
-    key: g[0],
-    label: g[1],
-    active: grp[0] === g[0],
-    onClick: () => goGroup(g),
-    color: C.accent
-  }))), grp[2].length > 0 && React.createElement("div", {
-    style: {
-      display: "flex",
-      gap: 6,
-      flexWrap: "wrap",
-      marginBottom: 14,
-      paddingLeft: 10,
-      borderLeft: `3px solid ${C.accent}`
-    }
-  }, grp[2].map(([k, t]) => React.createElement(Pill, {
-    key: k,
-    label: t,
-    active: tab === k,
-    onClick: () => goSub(k),
-    color: "#2F5D8C"
-  }))), tab === "pen" && React.createElement(PenaltyCalc, null), tab === "pay" && React.createElement(PayTab, null), tab === "ret" && React.createElement(RetireCalc, null), tab === "ye" && React.createElement(YearEndCalc, null), tab === "hi" && React.createElement(HiSettleCalc, null), tab === "pd" && React.createElement(PayDivCalc, null), tab === "ih" && React.createElement(InheritCalc, null), tab === "gf" && React.createElement(GiftCalc, null), tab === "yd" && React.createElement(YangdoCalc, null), tab === "aq" && React.createElement(AcqTaxCalc, null), React.createElement("div", {
+  return React.createElement(React.Fragment, null, React.createElement(CalcTabs, {
+    last: !grp[2].length,
+    items: G,
+    value: grp[0],
+    onPick: k => goGroup(G.find(g => g[0] === k))
+  }), grp[2].length > 0 && React.createElement(CalcTabs, {
+    last: tab !== "pay" && tab !== "pd",
+    items: grp[2],
+    value: tab,
+    onPick: goSub
+  }), tab === "pen" && React.createElement(PenaltyCalc, null), tab === "pay" && React.createElement(PayTab, null), tab === "ret" && React.createElement(RetireCalc, null), tab === "ye" && React.createElement(YearEndCalc, null), tab === "hi" && React.createElement(HiSettleCalc, null), tab === "pd" && React.createElement(PayDivCalc, null), tab === "ih" && React.createElement(InheritCalc, null), tab === "gf" && React.createElement(GiftCalc, null), tab === "yd" && React.createElement(YangdoCalc, null), tab === "aq" && React.createElement(AcqTaxCalc, null), React.createElement("div", {
     style: {
       fontSize: 12,
       color: C.sub,
