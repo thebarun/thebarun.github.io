@@ -4,7 +4,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex">
 <title>세무 계산기 · 더바른 세무회계</title>
-<style>*{box-sizing:border-box}body{margin:0;padding:12px;background:#F4F6F8;color:#1B2A33;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;-webkit-text-size-adjust:100%}input,select,button,textarea{font-family:inherit;font-size:16px}table{max-width:100%}.ye-sec>div:nth-child(2){display:block!important}.ye-sec>div:nth-child(2)>span:last-child{display:block;text-align:left!important;margin-top:4px}@media (max-width:600px){.ye-tax,.ye-tax thead,.ye-tax tbody{display:block}.ye-tax tr{display:grid;grid-template-columns:repeat(3,1fr)}.ye-tax th,.ye-tax td{padding:6px 8px!important}.ye-tax th:first-child,.ye-tax td:first-child{grid-column:1/-1;border-bottom:0!important;padding-bottom:0!important}.ye-tax td:not(:first-child),.ye-tax th:not(:first-child){white-space:nowrap;font-size:12.5px}}</style>
+<style>*{box-sizing:border-box}body{margin:0;padding:12px;background:#F4F6F8;color:#1B2A33;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;-webkit-text-size-adjust:100%}input,select,button,textarea{font-family:inherit;font-size:16px}table{max-width:100%}.ye-sec>div:nth-child(2){display:block!important}.ye-sec>div:nth-child(2)>span:last-child{display:block;text-align:left!important;margin-top:4px}</style>
 </head><body><div id="root"></div>
 <script>/**
  * @license React
@@ -2974,6 +2974,7 @@ function CalcField({
   children
 }) {
   return React.createElement("label", {
+    className: "calc-f",
     style: {
       display: "block",
       minWidth: 0
@@ -3668,7 +3669,8 @@ function PayInsCalc() {
       textAlign: "right"
     }
   })), React.createElement(CalcField, {
-    label: "\uACE0\uC6A9\uBCF4\uD5D8 \uC0AC\uC5C5\uC8FC \uCD94\uAC00(\uACE0\uC6A9\uC548\uC815\xB7\uC9C1\uC5C5\uB2A5\uB825\uAC1C\uBC1C)"
+    label: "\uACE0\uC6A9\uBCF4\uD5D8 \uC0AC\uC5C5\uC8FC \uCD94\uAC00",
+    hint: "\uACE0\uC6A9\uC548\uC815\xB7\uC9C1\uC5C5\uB2A5\uB825\uAC1C\uBC1C \u2014 \uD68C\uC0AC \uADDC\uBAA8\uBCC4"
   }, React.createElement("select", {
     value: s.eiBiz,
     onChange: e => up("eiBiz")(+e.target.value),
@@ -4040,13 +4042,13 @@ function DuruField({
       gap: 6,
       alignItems: "center",
       fontSize: 13,
-      padding: "9px 0"
+      minHeight: 34
     }
   }, React.createElement("input", {
     type: "checkbox",
     checked: !!on,
     onChange: e => set(e.target.checked)
-  }), " \uAD6D\uBBFC\uC5F0\uAE08\xB7\uACE0\uC6A9\uBCF4\uD5D8 ", D.rate * 100, "% \uC9C0\uC6D0 \uBC18\uC601"));
+  }), "\uAD6D\uBBFC\uC5F0\uAE08\xB7\uACE0\uC6A9\uBCF4\uD5D8 ", D.rate * 100, "% \uC9C0\uC6D0"));
 }
 function DuruNote({
   ym
@@ -4153,7 +4155,8 @@ function DailyCalc() {
     checked: s.full,
     onChange: e => up("full")(e.target.checked)
   }), " \uAC00\uC785 \uB300\uC0C1(\uC774\uBC88 \uB2EC \uC9C0\uAE09 \uD569\uACC4\uB85C \uACC4\uC0B0)")), React.createElement(CalcField, {
-    label: "\uACE0\uC6A9\uBCF4\uD5D8 \uC0AC\uC5C5\uC8FC \uCD94\uAC00(\uACE0\uC6A9\uC548\uC815\xB7\uC9C1\uC5C5\uB2A5\uB825\uAC1C\uBC1C)"
+    label: "\uACE0\uC6A9\uBCF4\uD5D8 \uC0AC\uC5C5\uC8FC \uCD94\uAC00",
+    hint: "\uACE0\uC6A9\uC548\uC815\xB7\uC9C1\uC5C5\uB2A5\uB825\uAC1C\uBC1C \u2014 \uD68C\uC0AC \uADDC\uBAA8\uBCC4"
   }, React.createElement("select", {
     value: s.eiBiz,
     onChange: e => up("eiBiz")(+e.target.value),
@@ -5179,7 +5182,8 @@ function HiSettleCalc() {
       textAlign: "right"
     }
   })), React.createElement(CalcField, {
-    label: "\uADF8 \uD574 \uC774\uBBF8 \uB0B8 \uAC74\uAC15+\uC7A5\uAE30\uC694\uC591 \uBCF4\uD5D8\uB8CC \uD569\uACC4"
+    label: "\uC774\uBBF8 \uB0B8 \uBCF4\uD5D8\uB8CC \uD569\uACC4",
+    hint: "\uADF8 \uD574 \uB0B8 \uAC74\uAC15 + \uC7A5\uAE30\uC694\uC591 \uBCF4\uD5D8\uB8CC"
   }, React.createElement(MoneyIn, {
     v: s.paid,
     set: up("paid")
@@ -5378,6 +5382,86 @@ function YeForm({
       fontSize: o.big ? 14.5 : 13
     }
   }, v === "" ? "" : typeof v === "number" ? won(v) : v)))));
+}
+function YeTaxTable({
+  r,
+  how
+}) {
+  const n = calcNarrow(),
+    blk = n ? {
+      display: "block"
+    } : null,
+    grid = n ? {
+      display: "grid",
+      gridTemplateColumns: "repeat(3, minmax(0, 1fr))"
+    } : null;
+  const name = {
+    ...calcTd,
+    textAlign: "left",
+    fontWeight: 600,
+    ...(n ? {
+      gridColumn: "1 / -1",
+      borderBottom: "none",
+      padding: "6px 8px 0"
+    } : null)
+  };
+  const num = {
+    ...calcTd,
+    textAlign: "right",
+    whiteSpace: "nowrap",
+    ...(n ? {
+      padding: "4px 3px 6px",
+      fontSize: 11.5
+    } : null)
+  };
+  const R = [["73. 결정세액", r.dec, r.decL], ["75. 기납부세액 · 주(현)근무지", r.A.paid, r.A.paidL], ["77. 차감징수세액(73 − 74 − 75 − 76)", r.diff, r.diffL]];
+  return React.createElement("table", {
+    style: {
+      width: "100%",
+      borderCollapse: "collapse",
+      marginTop: 12,
+      fontSize: 13,
+      border: `1px solid ${C.line}`,
+      ...blk
+    }
+  }, React.createElement("thead", {
+    style: blk
+  }, React.createElement("tr", {
+    style: {
+      ...grid,
+      background: "#F2F6F8"
+    }
+  }, React.createElement("th", {
+    style: name
+  }, "\u2162. \uC138\uC561\uBA85\uC138"), React.createElement("th", {
+    style: num
+  }, "79. \uC18C\uB4DD\uC138"), React.createElement("th", {
+    style: num
+  }, "80. \uC9C0\uBC29\uC18C\uB4DD\uC138"), React.createElement("th", {
+    style: num
+  }, "\uACC4"))), React.createElement("tbody", {
+    style: blk
+  }, R.map(([t, a, b], i) => React.createElement("tr", {
+    key: t,
+    style: {
+      ...grid,
+      fontWeight: i === 2 ? 600 : 400
+    }
+  }, React.createElement("td", {
+    style: name
+  }, t, i === 1 && React.createElement("div", {
+    style: {
+      fontSize: 11,
+      color: C.sub,
+      fontWeight: 400
+    }
+  }, how)), [a, b, a + b].map((v, j) => React.createElement("td", {
+    key: j,
+    style: {
+      ...num,
+      color: i === 2 ? v < 0 ? C.ok : v > 0 ? C.warn : C.ink : C.ink
+    }
+  }, i === 2 ? wonSign(v) : `${won(v)}원`))))));
 }
 function YearEndCalc() {
   const y0 = typeof VIEW !== "undefined" && VIEW.y !== TODAY.y ? VIEW.y : TODAY.m >= 3 ? TODAY.y : TODAY.y - 1;
@@ -5975,66 +6059,10 @@ function YearEndCalc() {
   }), React.createElement(YeForm, {
     title: "\u2161. \uC815\uC0B0\uBA85\uC138 \u2014 \uC138\uC561 \uACC4\uC0B0",
     rows: right
-  })), React.createElement("table", {
-    className: "ye-tax",
-    style: {
-      width: "100%",
-      borderCollapse: "collapse",
-      marginTop: 12,
-      fontSize: 13,
-      border: `1px solid ${C.line}`
-    }
-  }, React.createElement("thead", null, React.createElement("tr", {
-    style: {
-      background: "#F2F6F8",
-      fontSize: 13
-    }
-  }, React.createElement("th", {
-    style: {
-      ...calcTd,
-      textAlign: "left"
-    }
-  }, "\u2162. \uC138\uC561\uBA85\uC138"), React.createElement("th", {
-    style: {
-      ...calcTd,
-      textAlign: "right"
-    }
-  }, "79. \uC18C\uB4DD\uC138"), React.createElement("th", {
-    style: {
-      ...calcTd,
-      textAlign: "right"
-    }
-  }, "80. \uC9C0\uBC29\uC18C\uB4DD\uC138"), React.createElement("th", {
-    style: {
-      ...calcTd,
-      textAlign: "right"
-    }
-  }, "\uACC4"))), React.createElement("tbody", null, [["73. 결정세액", r.dec, r.decL], ["75. 기납부세액 · 주(현)근무지", r.A.paid, r.A.paidL], ["77. 차감징수세액(73 − 74 − 75 − 76)", r.diff, r.diffL]].map(([t, a, b], i) => React.createElement("tr", {
-    key: t,
-    style: i === 2 ? {
-      fontWeight: 600
-    } : null
-  }, React.createElement("td", {
-    style: {
-      ...calcTd,
-      fontWeight: 600
-    }
-  }, t, i === 1 && React.createElement("div", {
-    style: {
-      fontSize: 11,
-      color: C.sub,
-      fontWeight: 400
-    }
-  }, "\uC6D4 \uC18C\uB4DD\uC138 ", won(M.it.v), "\uC6D0 \xD7 ", mo, "\uAC1C\uC6D4", tag(M.it), s.bonusTax ? ` + 상여분 ${won(s.bonusTax)}원` : "")), [a, b, a + b].map((v, j) => React.createElement("td", {
-    key: j,
-    style: {
-      ...calcTd,
-      textAlign: "right",
-      whiteSpace: "nowrap",
-      fontVariantNumeric: "tabular-nums",
-      color: i === 2 ? v < 0 ? C.ok : v > 0 ? C.warn : C.ink : C.ink
-    }
-  }, i === 2 ? wonSign(v) : `${won(v)}원`)))))), React.createElement("details", {
+  })), React.createElement(YeTaxTable, {
+    r: r,
+    how: `월 소득세 ${won(M.it.v)}원 × ${mo}개월${tag(M.it)}${s.bonusTax ? ` + 상여분 ${won(s.bonusTax)}원` : ""}`
+  }), React.createElement("details", {
     style: {
       marginTop: 10,
       fontSize: 13
@@ -6567,8 +6595,8 @@ function InheritCalc() {
     v: s.giftHeir,
     set: up("giftHeir")
   })), React.createElement(CalcField, {
-    label: "\uC0C1\uC18D\uC778 \uC544\uB2CC \uC790\uC5D0\uAC8C 5\uB144 \uC548 \uC99D\uC5EC\uD55C \uC7AC\uC0B0",
-    hint: "\uC190\uC790\uB140\xB7\uC0AC\uC704\xB7\uBA70\uB290\uB9AC \uB4F1(\uC81C13\uC870 \u2460 2\uD638)"
+    label: "\uC0C1\uC18D\uC778 \uC544\uB2CC \uC790 5\uB144 \uC548 \uC99D\uC5EC",
+    hint: "\uC99D\uC5EC\uD55C \uC7AC\uC0B0 \u2014 \uC190\uC790\uB140\xB7\uC0AC\uC704\xB7\uBA70\uB290\uB9AC \uB4F1(\uC81C13\uC870 \u2460 2\uD638)"
   }, React.createElement(MoneyIn, {
     v: s.giftOther,
     set: up("giftOther")
@@ -7618,8 +7646,8 @@ function PayDivRetireCalc() {
     set: up("amt"),
     auto: r.corpLim || 0
   })), React.createElement(CalcField, {
-    label: "\uD1F4\uC9C1\uD558\uB294 \uD574 \uBC95\uC778 \uC774\uC775(\uB300\uD45C \uBCF4\uC218 \uBE7C\uAE30 \uC804)",
-    hint: "\uADF8 \uD574 \uB300\uD45C \uAE09\uC5EC\xB7\uBCF4\uD5D8\uB8CC\xB7\uD1F4\uC9C1\uAE08\uC744 \uB123\uAE30 \uC804 \uACFC\uC138\uD45C\uC900"
+    label: "\uD1F4\uC9C1\uD558\uB294 \uD574 \uBC95\uC778 \uC774\uC775",
+    hint: "\uB300\uD45C \uBCF4\uC218 \uBE7C\uAE30 \uC804 \u2014 \uADF8 \uD574 \uB300\uD45C \uAE09\uC5EC\xB7\uBCF4\uD5D8\uB8CC\xB7\uD1F4\uC9C1\uAE08\uC744 \uB123\uAE30 \uC804 \uACFC\uC138\uD45C\uC900"
   }, React.createElement(MoneyIn, {
     v: s.profit,
     set: up("profit")
