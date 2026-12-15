@@ -777,11 +777,14 @@ const TAXCALC = {
     };
     return Math.round((p(b) - p(a)) / 864e5);
   },
-  within(due, on, months) {
+  addM(due, months) {
     const [y, m, d] = due.split("-").map(Number),
       last = new Date(Date.UTC(y, m - 1 + months + 1, 0)).getUTCDate();
     const eom = d === new Date(Date.UTC(y, m, 0)).getUTCDate();
-    return on <= new Date(Date.UTC(y, m - 1 + months, eom ? last : Math.min(d, last))).toISOString().slice(0, 10);
+    return new Date(Date.UTC(y, m - 1 + months, eom ? last : Math.min(d, last))).toISOString().slice(0, 10);
+  },
+  within(due, on, months) {
+    return on <= TAXCALC.addM(due, months);
   },
   penalty({
     kind,
@@ -799,6 +802,38 @@ const TAXCALC = {
     if (!tax || !due || !paid || paid <= due) return out;
     const n = Math.max(0, TAXCALC.days(due, paid) - 1);
     const late = Math.floor(tax * n * 22 / 100000);
+    if (kind === "bill") {
+      out.rows.push({
+        t: "납부지연가산세(고지 후 미납 3%)",
+        f: `${won(tax)} × 3%`,
+        v: Math.floor(tax * 3 / 100),
+        law: "국세기본법 제47조의4 ① 3호"
+      });
+      const cap = TAXCALC.addM(due, 60),
+        small = tax < 1500000;
+      if (due > "2026-06-30") {
+        let mo = 0;
+        while (mo < 60 && !TAXCALC.within(due, paid, mo + 1)) mo++;
+        out.rows.push({
+          t: "납부지연가산세(고지 후 월 0.67%)",
+          f: small ? "고지 세액 150만 원 미만 — 적용 안 함(⑧)" : `${won(tax)} × ${mo}개월 × 67/10,000${mo === 60 ? " (5년 한도)" : ""}`,
+          v: small ? 0 : Math.floor(tax * mo * 67 / 10000),
+          law: "국세기본법 제47조의4 ① 1의2호"
+        });
+        out.tail = `고지 후 ${mo}개월`;
+      } else {
+        const d = Math.min(TAXCALC.days(due, paid), TAXCALC.days(due, cap));
+        out.rows.push({
+          t: "납부지연가산세(고지 후 1일 0.022%)",
+          f: small ? "고지 세액 150만 원 미만 — 적용 안 함(종전 ⑧)" : `${won(tax)} × ${d}일 × 22/100,000 — 지정납부기한 2026.6.30. 이전이라 종전 규정`,
+          v: small ? 0 : Math.floor(tax * d * 22 / 100000),
+          law: "종전 국세기본법 제47조의4 ① 1호 · 부칙 제3조"
+        });
+        out.tail = `고지 후 ${d}일`;
+      }
+      out.total = out.rows.reduce((s, r) => s + r.v, 0);
+      return out;
+    }
     if (kind === "wt") {
       const a = Math.floor(tax * 3 / 100),
         cap = Math.floor(tax * 10 / 100);
@@ -3391,6 +3426,8 @@ function PenaltyCalc() {
   }, "\uACFC\uC18C\uC2E0\uACE0 \u2192 \uC218\uC815\uC2E0\uACE0"), React.createElement("option", {
     value: "late"
   }, "\uB0A9\uBD80\uB9CC \uB2A6\uC74C(\uC2E0\uACE0\uB294 \uAE30\uD55C \uB0B4)"), React.createElement("option", {
+    value: "bill"
+  }, "\uACE0\uC9C0\uBD84 \uB0A9\uBD80\uC9C0\uC5F0(\uACE0\uC9C0\uC11C \uB0A9\uBD80\uAE30\uD55C \uB4A4 \uB0A9\uBD80)"), React.createElement("option", {
     value: "wt"
   }, "\uC6D0\uCC9C\uC138 \uB0A9\uBD80\uC9C0\uC5F0"), React.createElement("option", {
     value: "pay"
@@ -3502,12 +3539,13 @@ function PenaltyCalc() {
     checked: s.semi,
     onChange: e => up("semi")(e.target.checked)
   }), " \uC6D0\uCC9C\uC138 \uBC18\uAE30\uB0A9\uBD80\uC790")))), !isPay && React.createElement(React.Fragment, null, React.createElement(CalcField, {
-    label: s.kind === "none" ? "무신고 납부세액" : s.kind === "under" ? "과소신고 납부세액(추가 세액)" : "미납 세액"
+    label: s.kind === "none" ? "무신고 납부세액" : s.kind === "under" ? "과소신고 납부세액(추가 세액)" : s.kind === "bill" ? "고지 세액(본세)" : "미납 세액",
+    hint: s.kind === "bill" ? "고지서에 든 가산세는 빼고" : undefined
   }, React.createElement(MoneyIn, {
     v: s.tax,
     set: up("tax")
   })), React.createElement(CalcField, {
-    label: "\uBC95\uC815\uC2E0\uACE0\xB7\uB0A9\uBD80\uAE30\uD55C"
+    label: s.kind === "bill" ? "고지서 납부기한(지정납부기한)" : "법정신고·납부기한"
   }, React.createElement("input", {
     type: "date",
     value: s.due,
@@ -3517,8 +3555,8 @@ function PenaltyCalc() {
       width: "100%"
     }
   })), React.createElement(CalcField, {
-    label: "\uC2E0\uACE0\xB7\uB0A9\uBD80\uC77C",
-    hint: "\uC2E0\uACE0\uC640 \uB0A9\uBD80\uB97C \uAC19\uC740 \uB0A0 \uD55C \uAC83\uC73C\uB85C \uACC4\uC0B0"
+    label: s.kind === "bill" ? "납부일" : "신고·납부일",
+    hint: s.kind === "bill" ? "고지서 납부기한 뒤 실제로 낸 날" : "신고와 납부를 같은 날 한 것으로 계산"
   }, React.createElement("input", {
     type: "date",
     value: s.paid,
@@ -3557,7 +3595,7 @@ function PenaltyCalc() {
   }, isPay ? s.act === "late" && s.due && s.sub && s.sub <= s.due ? "기한 안에 제출해 가산세가 없습니다." : "지급금액·제출기한을 넣으면 계산합니다(근로소득 간이는 지급 연월도)." : "세액·법정기한·신고납부일(기한 뒤)을 넣으면 계산합니다.") : React.createElement(CalcTable, null, r.rows.map(x => calcRow(x.t, x.f, `${won(x.v)}원`, {
     law: x.law,
     col: x.v < 0 ? C.ok : C.ink
-  })), calcRow("가산세 합계", isPay ? "" : `납부지연 ${r.days}일`, `${won(r.total)}원`, {
+  })), calcRow("가산세 합계", isPay ? "" : r.tail || `납부지연 ${r.days}일`, `${won(r.total)}원`, {
     big: true
   })), React.createElement(NoteGrid, null, isPay ? React.createElement(React.Fragment, null, React.createElement(NoteItem, {
     t: "\uAC00\uC0B0\uC138\uC728 (\uC18C\uB4DD\uC138\uBC95 \uC81C81\uC870\uC75811 \u2460 \xB7 \uBC95\uC778\uC138\uBC95 \uC81C75\uC870\uC7587 \u2460)"
@@ -3571,9 +3609,11 @@ function PenaltyCalc() {
     t: "\uC911\uBCF5 \xB7 \uBA74\uC81C \xB7 \uACC4\uC0B0\uD558\uC9C0 \uC54A\uC740 \uAC83"
   }, "\uC0AC\uC5C5\uC18C\uB4DD\xB7\uAE30\uD0C0\uC18C\uB4DD\uC740 \uC9C0\uAE09\uBA85\uC138\uC11C \uAC00\uC0B0\uC138\uAC00 \uBD80\uACFC\uB418\uB294 \uBD80\uBD84\uC5D0 \uAC04\uC774\uC9C0\uAE09\uBA85\uC138\uC11C \uAC00\uC0B0\uC138\uB97C \uB610 \uBD80\uACFC\uD558\uC9C0 \uC54A\uC74C(\u2464). \uBD88\uBD84\uBA85\xB7\uC0AC\uC2E4\uACFC \uB2E4\uB978 \uAE08\uC561 \uBE44\uC728\uC774 \uC2DC\uD589\uB839 \uBE44\uC728 \uC774\uD558\uC774\uBA74 \uBA74\uC81C(\u2463 \u2014 \uBE44\uC728\uC740 \uACC4\uC0B0\uAE30\uC5D0 \uB123\uC9C0 \uC54A\uC74C). \uC885\uD569\uC18C\uB4DD\uC0B0\uCD9C\uC138\uC561\uC774 \uC5C6\uC5B4\uB3C4 \uBD80\uACFC(\u2465). \uC870\uC138\uD2B9\uB840\uC81C\uD55C\uBC95 \uC81C90\uC870\uC7582 \uB300\uC0C1\uBD84 \uC81C\uC678."), React.createElement(NoteItem, {
     t: "\uAE30\uC900"
-  }, "2026-10-26 \uAD6D\uAC00\uBC95\uB839\uC815\uBCF4\uC13C\uD130 \uC6D0\uBB38(\uC18C\uB4DD\uC138\uBC95 2026.1.1. \uC2DC\uD589 \xB7 \uBC95\uC778\uC138\uBC95 2026.1.1. \uC2DC\uD589 \xB7 \uAD6D\uC138\uAE30\uBCF8\uBC95 2026.10.2. \uC2DC\uD589). \uC694\uC728\xB7\uD2B9\uB840 \uAE30\uAC04\uC740 \uAC1C\uC815\uB420 \uC218 \uC788\uC2B5\uB2C8\uB2E4.")) : React.createElement(React.Fragment, null, React.createElement(NoteItem, {
+  }, "2026-10-26 \uAD6D\uAC00\uBC95\uB839\uC815\uBCF4\uC13C\uD130 \uC6D0\uBB38(\uC18C\uB4DD\uC138\uBC95 2026.1.1. \uC2DC\uD589 \xB7 \uBC95\uC778\uC138\uBC95 2026.1.1. \uC2DC\uD589 \xB7 \uAD6D\uC138\uAE30\uBCF8\uBC95 2026.10.2. \uC2DC\uD589). \uC694\uC728\xB7\uD2B9\uB840 \uAE30\uAC04\uC740 \uAC1C\uC815\uB420 \uC218 \uC788\uC2B5\uB2C8\uB2E4.")) : React.createElement(React.Fragment, null, s.kind === "bill" ? React.createElement(NoteItem, {
+    t: "\uACE0\uC9C0\uBD84 \uB0A9\uBD80\uC9C0\uC5F0 (\uAD6D\uC138\uAE30\uBCF8\uBC95 \uC81C47\uC870\uC7584, 2026.7.1. \uC2DC\uD589)"
+  }, "\uACE0\uC9C0\uC11C \uB0A9\uBD80\uAE30\uD55C(\uC9C0\uC815\uB0A9\uBD80\uAE30\uD55C)\uAE4C\uC9C0 \uC548 \uB0B4\uBA74 \uACE0\uC9C0 \uC138\uC561\uC758 ", React.createElement("b", null, "3%"), "(\u2460 3\uD638) + \uC9C0\uC815\uB0A9\uBD80\uAE30\uD55C \uB2E4\uC74C \uB0A0 ~ \uB0A9\uBD80\uC77C \uC804\uB0A0 ", React.createElement("b", null, "\uACBD\uACFC \uAC1C\uC6D4 \uC218 \xD7 \uC6D4 0.67%"), "(\u2460 1\uC7582\uD638 \xB7 \uC2DC\uD589\uB839 \uC81C27\uC870\uC7584 \u2461 \u2014 1\uAC1C\uC6D4\uC774 \uC548 \uB418\uB294 \uAE30\uAC04\uC740 \uC148\uD558\uC9C0 \uC54A\uC74C, 5\uB144 \uD55C\uB3C4 \u2466).", React.createElement("br", null), "\uACE0\uC9C0\uC11C\uBCC4\xB7\uC138\uBAA9\uBCC4 \uC138\uC561\uC774 ", React.createElement("b", null, "150\uB9CC \uC6D0 \uBBF8\uB9CC"), "\uC774\uBA74 \uC6D4 0.67%\uB294 \uC5C6\uACE0 3%\uB9CC(\u2467).", React.createElement("br", null), "\uC9C0\uC815\uB0A9\uBD80\uAE30\uD55C\uC774 ", React.createElement("b", null, "2026.6.30. \uC774\uC804"), "\uC5D0 \uC9C0\uB0AC\uC73C\uBA74 \uC885\uC804 \uADDC\uC815 \u2014 \uAE30\uD55C \uB2E4\uC74C \uB0A0 ~ \uB0A9\uBD80\uC77C \xD7 1\uC77C 0.022%(\uBD80\uCE59 2025.12.23. \uC81C3\uC870).", React.createElement("br", null), "\uBC95\uC815\uB0A9\uBD80\uAE30\uD55C ~ \uACE0\uC9C0\uC77C \uC0AC\uC774 \uAC00\uC0B0\uC138\uB294 \uACE0\uC9C0\uC11C \uAE08\uC561\uC5D0 \uC774\uBBF8 \uB4E4\uC5B4 \uC788\uC5B4 \uB123\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4. \uB3C5\uCD09 \uC6B0\uD3B8 \uBE44\uC6A9(\u2463)\uB3C4 \uB123\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4.") : React.createElement(NoteItem, {
     t: "\uACC4\uC0B0 \uBC94\uC704"
-  }, "\uB0A9\uBD80\uACE0\uC9C0 ", React.createElement("b", null, "\uC804"), "\uC5D0 \uC2A4\uC2A4\uB85C \uC2E0\uACE0\xB7\uB0A9\uBD80\uD558\uB294 \uACBD\uC6B0\uB9CC \uACC4\uC0B0\uD569\uB2C8\uB2E4. \uACE0\uC9C0 \uB4A4(\uC9C0\uC815\uB0A9\uBD80\uAE30\uD55C \uB2E4\uC74C \uB0A0\uBD80\uD130)\uC758 \uC6D4 1\uB9CC\uBD84\uC758 67(\uC2DC\uD589\uB839 \uC81C27\uC870\uC7584 \u2461, 2026.2.27. \uC2E0\uC124)\xB7\uACE0\uC9C0 \uD6C4 3%\uB294 \uB123\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4."), React.createElement(NoteItem, {
+  }, "\uB0A9\uBD80\uACE0\uC9C0 ", React.createElement("b", null, "\uC804"), "\uC5D0 \uC2A4\uC2A4\uB85C \uC2E0\uACE0\xB7\uB0A9\uBD80\uD558\uB294 \uACBD\uC6B0\uB9CC \uACC4\uC0B0\uD569\uB2C8\uB2E4. \uACE0\uC9C0\uC11C \uB0A9\uBD80\uAE30\uD55C \uB4A4\uC5D0 \uB0B8 \uAC83\uC740 \uC885\uB958\uC5D0\uC11C ", React.createElement("b", null, "'\uACE0\uC9C0\uBD84 \uB0A9\uBD80\uC9C0\uC5F0'"), "\uC744 \uACE0\uB974\uC2ED\uC2DC\uC624."), React.createElement(NoteItem, {
     t: "\uB0A9\uBD80\uC9C0\uC5F0 \uC77C\uC218"
   }, "\uBC95\uC815\uB0A9\uBD80\uAE30\uD55C \uB2E4\uC74C \uB0A0 ~ \uB0A9\uBD80\uC77C ", React.createElement("b", null, "\uC804\uB0A0"), "(2025.12.23. \uAC1C\uC815 \uC870\uBB38 \uBB38\uC5B8). \uAC1C\uC815 \uC804 \uC870\uBB38(\uB0A9\uBD80\uC77C\uAE4C\uC9C0)\uC73C\uB85C \uBCF4\uBA74 1\uC77C \uB354 \uB9CE\uC2B5\uB2C8\uB2E4 \u2014 \uC2DC\uD589 \uC2DC\uAE30 [\uD655\uC778 \uD544\uC694]."), React.createElement(NoteItem, {
     t: "\uAC10\uBA74 (\uAD6D\uC138\uAE30\uBCF8\uBC95 \uC81C48\uC870 \u2461)"
