@@ -4315,7 +4315,7 @@ function BizIncomeCalc() {
       ...tInput,
       width: "100%"
     }
-  }, [2026, 2027].map(y => React.createElement("option", {
+  }, [...new Set([2026, 2027, +s.y])].map(y => React.createElement("option", {
     key: y,
     value: y
   }, y, "\uB144")))), +s.y >= 2027 && React.createElement(CalcField, {
@@ -4626,7 +4626,7 @@ function MinWageCalc() {
       ...tInput,
       width: "100%"
     }
-  }, [...new Set([...yrs, TODAY.y])].sort().map(y => React.createElement("option", {
+  }, [...new Set([...yrs, TODAY.y, +s.y])].sort().map(y => React.createElement("option", {
     key: y,
     value: y
   }, y, "\uB144", TAXCALC_MINWAGE[y] ? ` · 시급 ${won(TAXCALC_MINWAGE[y])}원` : " · 금액 없음")))), React.createElement(CalcField, {
@@ -5227,7 +5227,14 @@ function HiSettleCalc() {
   }, React.createElement(MoneyIn, {
     v: s.paid,
     set: up("paid")
-  }))), !r ? React.createElement("div", {
+  })), typeof HiEdiPaid === "function" && React.createElement(HiEdiPaid, {
+    y: s.y,
+    months: months,
+    onPaid: v => setS(o => ({
+      ...o,
+      paid: v
+    }))
+  })), !r ? React.createElement("div", {
     style: {
       fontSize: 13,
       color: C.sub,
@@ -5573,7 +5580,7 @@ function YearEndCalc() {
     u = r.use,
     M = r.M,
     mo = r.mo;
-  const yrs = [...new Set([...Object.keys(TAXCALC_YE).map(Number), TODAY.y])].sort();
+  const yrs = [...new Set([...Object.keys(TAXCALC_YE).map(Number), TODAY.y, +s.y])].sort();
   const auto0 = TAXCALC.yearEnd({
     ...s,
     np: "",
@@ -7192,6 +7199,7 @@ function GiftCalc() {
     t: "\uBC18\uC601\uD558\uC9C0 \uC54A\uC740 \uAC83"
   }, "\uC7AC\uC0B0 \uD3C9\uAC00 \xB7 \uD569\uC0B0\uBC30\uC81C\uC99D\uC5EC\uC7AC\uC0B0(\uBA85\uC758\uC2E0\uD0C1\xB7\uD2B9\uC218\uAD00\uACC4\uBC95\uC778 \uC774\uC775 \uB4F1) \xB7 \uC99D\uC5EC\uC758\uC81C\xB7\uCD94\uC815 \uC774\uC775 \uACC4\uC0B0 \xB7 \uCC3D\uC5C5\uC790\uAE08\xB7\uAC00\uC5C5\uC2B9\uACC4 \uACFC\uC138\uD2B9\uB840 \xB7 \uC601\uB18D\uC790\uB140 \uAC10\uBA74 \uC694\uAC74 \xB7 \uC678\uAD6D\uB0A9\uBD80\uC138\uC561\uACF5\uC81C \uC790\uB3D9 \uACC4\uC0B0 \xB7 \uBD80\uB2F4\uBD80\uC99D\uC5EC\uC758 \uC99D\uC5EC\uC790 \uC591\uB3C4\uC18C\uB4DD\uC138(\uC591\uB3C4\uC138 \uD0ED) \xB7 \uAC00\uC0B0\uC138(\uAC00\uC0B0\uC138 \uD0ED).")));
 }
+const pdY0 = () => typeof VIEW !== "undefined" ? VIEW.y : TODAY.y;
 const PAYDIV_INIT = {
   y: 2026,
   profit: 0,
@@ -7201,10 +7209,10 @@ const PAYDIV_INIT = {
   small: false
 };
 function PayDivOneYear() {
-  const [s, setS] = useState(typeof VIEW !== "undefined" && VIEW.y !== TODAY.y ? {
+  const [s, setS] = useState({
     ...PAYDIV_INIT,
-    y: VIEW.y
-  } : PAYDIV_INIT);
+    y: TAXCALC.payDivG(pdY0()).ry
+  });
   const up = k => v => setS(o => ({
     ...o,
     [k]: v
@@ -7459,10 +7467,10 @@ const PDPLAN_INIT = {
   small: false
 };
 function PayDivPlanCalc() {
-  const [s, setS] = useState(typeof VIEW !== "undefined" && VIEW.y !== TODAY.y ? {
+  const [s, setS] = useState({
     ...PDPLAN_INIT,
-    y: VIEW.y
-  } : PDPLAN_INIT);
+    y: pdY0()
+  });
   const up = k => v => setS(o => ({
     ...o,
     [k]: v
@@ -7830,10 +7838,10 @@ const PDFAM_INIT = {
   }]
 };
 function PayDivFamilyCalc() {
-  const [s, setS] = useState(typeof VIEW !== "undefined" && VIEW.y !== TODAY.y ? {
+  const [s, setS] = useState({
     ...PDFAM_INIT,
-    y: VIEW.y
-  } : PDFAM_INIT);
+    y: pdY0()
+  });
   const up = k => v => setS(o => ({
     ...o,
     [k]: v
