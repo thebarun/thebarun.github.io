@@ -1041,7 +1041,7 @@ function callAs(fn, opId, args){
   if (DEMO && KIND[fn] && window.__demoFail > 0) { window.__demoFail--; return Promise.reject(new Error('NetworkError: Connection failure (demo)')); }
   if (DEMO && KIND[fn] && window.__demoDeny) return Promise.reject(new Error('이 업무에 대한 권한이 없습니다.'));
   const p = DEMO
-    ? new Promise((res, rej) => setTimeout(() => { try { const r0 = JSON.parse(JSON.stringify(MOCK[fn].apply(null, args))); res(window.__demoLite && KIND[fn] && fn !== 'saveMyMemos' && fn !== 'deleteMyMemo' ? { lite: 1, id: Array.isArray(r0) && fn.indexOf('add') === 0 ? 'demoLite' + Date.now() : undefined } : r0); } catch (e) { rej(e); } }, window.__demoMs || 200)) /* __demoLite = 서버 빠른 저장 답 흉내(시험용) */
+    ? new Promise((res, rej) => setTimeout(() => { try { const r0 = JSON.parse(JSON.stringify(MOCK[fn].apply(null, args))); res(window.__demoLite && (KIND[fn] || fn === 'saveClients') && fn !== 'saveMyMemos' && fn !== 'deleteMyMemo' ? { lite: 1, id: Array.isArray(r0) && fn.indexOf('add') === 0 ? 'demoLite' + Date.now() : undefined } : r0); } catch (e) { rej(e); } }, window.__demoMs || 200)) /* __demoLite = 서버 빠른 저장 답 흉내(시험용) */
     : new Promise((res, rej) => { google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn].apply(null, [cred].concat(args)); });
   return p.catch(e => {
     if (String(e && e.message).indexOf('LOGIN_REQUIRED') >= 0) { S.token = ''; tokSet(''); showLogin(); }
@@ -2445,7 +2445,7 @@ async function ceSave(btn){
     const raw = await callOnce('saveClients', [item]);
     if (Array.isArray(raw)) CL.list = clMapList(raw); else await loadClients(true);
     if (item.rename) { /* 서버가 옮기기를 받았는지(새 열쇠에 이전열쇠 = 옛 열쇠) — 안 받았으면 알림(그 번호에 이름 있는 거래처가 이미 있음) */
-      const ok = Array.isArray(raw) && raw.some(x => String(x.bsno) === item.rename && String((x.f || {})['이전열쇠'] || '').replace(/\D/g, '') === c.bsno.replace(/\D/g, ''));
+      const ok = (Array.isArray(raw) ? raw : CL.list || []).some(x => /* 빠른 저장 답({lite:1})이면 목록이 없음 — 방금 다시 받은 목록에서 확인(예전엔 서버가 옮겼어도 늘 '받지 않았습니다') */String(x.bsno) === item.rename && String((x.f || {})['이전열쇠'] || '').replace(/\D/g, '') === c.bsno.replace(/\D/g, ''));
       if (!ok) { btn.disabled = false; btn.textContent = old; return ceErr('팀 서버가 전환을 받지 않았습니다. 그 번호에 다른 거래처가 이미 있을 수 있습니다 — PC 거래처 현황에서 같은 번호를 찾아 본 뒤 다시 하세요. (원래 거래처는 그대로입니다)'); }
       if (CL.seen[c.bsno]) { CL.seen[item.rename] = CL.seen[c.bsno]; delete CL.seen[c.bsno]; }
     }
