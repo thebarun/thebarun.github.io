@@ -340,7 +340,9 @@ const C = {
   warnSoft: "#FDF1F0",
   amber: "#9A5B00",
   amberSoft: "#FFF4DD",
-  okSoft: "#EEF8F2"
+  okSoft: "#EEF8F2",
+  fill: "#F8FAFB",
+  mute: "#6C7885"
 };
 const NF_KO = new Intl.NumberFormat("ko-KR");
 const won = n => NF_KO.format(Math.round(n));
@@ -350,7 +352,7 @@ function todayISO() {
 }
 const Card = ({
   children,
-  pad = 20,
+  pad = 16,
   style,
   id,
   ...rest
@@ -383,7 +385,7 @@ const Pill = ({
     color: active ? "#fff" : C.sub,
     borderRadius: 999,
     padding: "6px 14px",
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: active ? 700 : 600,
     cursor: "pointer",
     fontFamily: "inherit",
@@ -3062,9 +3064,9 @@ const RateWarn = ({
   style: {
     background: C.warnSoft,
     border: `1px solid ${C.warn}55`,
-    borderRadius: 10,
-    padding: "9px 12px",
-    marginTop: 12,
+    borderRadius: 12,
+    padding: "8px 16px",
+    marginTop: 16,
     fontSize: 13,
     lineHeight: 1.7
   }
@@ -3156,8 +3158,8 @@ const calcRow = (t, f, v, opt = {}) => {
       display: "flex",
       flexWrap: "wrap",
       alignItems: "baseline",
-      columnGap: 10,
-      padding: "7px 0",
+      columnGap: 8,
+      padding: "8px 0",
       borderBottom: `1px solid ${C.soft}`
     }
   }, React.createElement("td", {
@@ -3270,7 +3272,7 @@ function PayTable({
     style: {
       width: "100%",
       borderCollapse: "collapse",
-      marginTop: 14,
+      marginTop: 16,
       fontSize: 13,
       ...blk
     }
@@ -3321,7 +3323,7 @@ const CalcTabs = ({
 }) => React.createElement("div", {
   style: {
     display: "flex",
-    gap: 6,
+    gap: 8,
     flexWrap: "wrap",
     marginBottom: last ? 14 : 8
   }
@@ -3338,7 +3340,7 @@ const NoteGrid = ({
   style: {
     display: "flex",
     flexWrap: "wrap",
-    gap: 10,
+    gap: 8,
     marginTop: 16
   }
 }, children);
@@ -3353,8 +3355,8 @@ const NoteItem = ({
     boxSizing: "border-box",
     background: C.soft,
     border: "none",
-    borderRadius: 14,
-    padding: "13px 16px"
+    borderRadius: 12,
+    padding: 16
   }
 }, React.createElement("div", {
   style: {
@@ -3377,9 +3379,9 @@ const CalcNote = ({
     fontSize: 12,
     color: C.sub,
     lineHeight: 1.7,
-    marginTop: 12,
+    marginTop: 16,
     borderTop: `1px solid ${C.soft}`,
-    paddingTop: 10
+    paddingTop: 8
   }
 }, children);
 function PenaltyCalc() {
@@ -3511,7 +3513,7 @@ function PenaltyCalc() {
   }, React.createElement("label", {
     style: {
       display: "flex",
-      gap: 6,
+      gap: 8,
       alignItems: "center"
     }
   }, React.createElement("input", {
@@ -3521,7 +3523,7 @@ function PenaltyCalc() {
   }), " \uBC95\uC778(\uBC95\uC778\uC138\uBC95 \uC81C75\uC870\uC7587)"), React.createElement("label", {
     style: {
       display: "flex",
-      gap: 6,
+      gap: 8,
       alignItems: "center"
     }
   }, React.createElement("input", {
@@ -3531,7 +3533,7 @@ function PenaltyCalc() {
   }), " \uC911\uC18C\uAE30\uC5C5(\uD55C\uB3C4 5\uCC9C\uB9CC \uC6D0, \uC544\uB2C8\uBA74 1\uC5B5 \uC6D0)"), s.stmt === "ganw" && React.createElement("label", {
     style: {
       display: "flex",
-      gap: 6,
+      gap: 8,
       alignItems: "center"
     }
   }, React.createElement("input", {
@@ -3577,7 +3579,7 @@ function PenaltyCalc() {
   }, React.createElement("span", {
     style: {
       display: "flex",
-      gap: 6,
+      gap: 8,
       alignItems: "center",
       fontSize: 13,
       padding: "9px 0"
@@ -3590,7 +3592,7 @@ function PenaltyCalc() {
     style: {
       fontSize: 13,
       color: C.sub,
-      marginTop: 14
+      marginTop: 16
     }
   }, isPay ? s.act === "late" && s.due && s.sub && s.sub <= s.due ? "기한 안에 제출해 가산세가 없습니다." : "지급금액·제출기한을 넣으면 계산합니다(근로소득 간이는 지급 연월도)." : "세액·법정기한·신고납부일(기한 뒤)을 넣으면 계산합니다.") : React.createElement(CalcTable, null, r.rows.map(x => calcRow(x.t, x.f, `${won(x.v)}원`, {
     law: x.law,
@@ -3745,7 +3747,7 @@ function PayInsCalc() {
   }, React.createElement("span", {
     style: {
       display: "flex",
-      gap: 6,
+      gap: 8,
       alignItems: "center",
       fontSize: 13,
       minHeight: 34
@@ -3760,7 +3762,7 @@ function PayInsCalc() {
   }, React.createElement("span", {
     style: {
       display: "flex",
-      gap: 6,
+      gap: 8,
       alignItems: "center",
       fontSize: 13,
       minHeight: 34
@@ -3779,7 +3781,7 @@ function PayInsCalc() {
     style: {
       fontSize: 13,
       color: C.sub,
-      marginTop: 14
+      marginTop: 16
     }
   }, "\uC6D4 \uCD1D\uC9C0\uAE09\uC561\uC744 \uB123\uC73C\uBA74 \uACC4\uC0B0\uD569\uB2C8\uB2E4.") : React.createElement(PayTable, {
     r: r,
@@ -3821,14 +3823,14 @@ function PayInsCalc() {
     style: {
       color: C.sub,
       fontSize: 13,
-      marginBottom: 6
+      marginBottom: 8
     }
   }, "(\uC18C\uB4DD\uC138\uBC95 \uC81C12\uC870 3\uD638\xB7\uC2DC\uD589\uB839, 2026\uB144 \uAE30\uC900 \u2014 4\uB300\uBCF4\uD5D8 \uAE30\uC900 \uBCF4\uC218\uC5D0\uC11C\uB3C4 \uBE60\uC9C0\uBBC0\uB85C \uC774 \uACC4\uC0B0\uAE30\uB3C4 \uACFC\uC138 \uAE09\uC5EC\uB85C \uACC4\uC0B0)"), React.createElement("ul", {
     style: {
       margin: 0,
       paddingLeft: 18,
       columns: "2 320px",
-      columnGap: 28
+      columnGap: 24
     }
   }, React.createElement("li", {
     style: {
@@ -3884,7 +3886,7 @@ function PayInsCalc() {
     style: {
       color: C.warn,
       fontSize: 13,
-      marginTop: 6,
+      marginTop: 8,
       fontWeight: 600
     }
   }, "\uD55C\uB3C4\uB294 \uAC1C\uC815\uB420 \uC218 \uC788\uC2B5\uB2C8\uB2E4."))));
@@ -3954,9 +3956,9 @@ function PaySend({
     style: {
       display: "flex",
       flexDirection: "column",
-      gap: 6,
+      gap: 8,
       borderTop: `1px solid ${C.line}`,
-      paddingTop: 10
+      paddingTop: 8
     }
   }, React.createElement("div", {
     style: {
@@ -3985,7 +3987,7 @@ function PaySend({
   }), React.createElement("div", {
     style: {
       display: "flex",
-      gap: 6,
+      gap: 8,
       flexWrap: "wrap"
     }
   }, React.createElement("button", {
@@ -4041,7 +4043,7 @@ function PaySend({
     tools: React.createElement("label", {
       style: {
         display: "flex",
-        gap: 6,
+        gap: 8,
         alignItems: "center",
         alignSelf: "center"
       }
@@ -4060,7 +4062,7 @@ const PaySendBtn = ({
   onClick
 }) => React.createElement("div", {
   style: {
-    marginTop: 10
+    marginTop: 8
   }
 }, React.createElement("button", {
   style: tBtn(true),
@@ -4079,7 +4081,7 @@ function DuruField({
   }, React.createElement("span", {
     style: {
       display: "flex",
-      gap: 6,
+      gap: 8,
       alignItems: "center",
       fontSize: 13,
       minHeight: 34
@@ -4185,7 +4187,7 @@ function DailyCalc() {
   }, React.createElement("span", {
     style: {
       display: "flex",
-      gap: 6,
+      gap: 8,
       alignItems: "center",
       fontSize: 13,
       padding: "9px 0"
@@ -4229,7 +4231,7 @@ function DailyCalc() {
   }))), !!r.warn.length && React.createElement("div", {
     role: "note",
     style: {
-      marginTop: 10,
+      marginTop: 8,
       fontSize: 12,
       color: C.warn
     }
@@ -4237,7 +4239,7 @@ function DailyCalc() {
     style: {
       fontSize: 13,
       color: C.sub,
-      marginTop: 14
+      marginTop: 16
     }
   }, "\uC77C\uAE09\uACFC \uADFC\uBB34\uC77C\uC218\uB97C \uB123\uC73C\uBA74 \uC18C\uB4DD\uC138\xB74\uB300\uBCF4\uD5D8\xB7\uC2E4\uC9C0\uAE09\uC561\uC744 \uACC4\uC0B0\uD569\uB2C8\uB2E4.") : React.createElement(CalcTable, null, calcRow("총지급액", `일급 ${won(s.wage)}원 × ${d}일`, `${won(r.gross)}원`, {
     big: true
@@ -4324,7 +4326,7 @@ function BizIncomeCalc() {
   }, React.createElement("span", {
     style: {
       display: "flex",
-      gap: 6,
+      gap: 8,
       alignItems: "center",
       fontSize: 13,
       padding: "9px 0"
@@ -4372,7 +4374,7 @@ function BizIncomeCalc() {
   }, React.createElement("span", {
     style: {
       display: "flex",
-      gap: 6,
+      gap: 8,
       alignItems: "center",
       fontSize: 13,
       padding: "9px 0"
@@ -4413,9 +4415,9 @@ function BizIncomeCalc() {
   }))), s.ju && React.createElement("div", {
     role: "note",
     style: {
-      marginTop: 12,
-      padding: "10px 14px",
-      borderRadius: 10,
+      marginTop: 16,
+      padding: 16,
+      borderRadius: 12,
       fontSize: 13,
       lineHeight: 1.6,
       background: C.warnSoft,
@@ -4426,7 +4428,7 @@ function BizIncomeCalc() {
     style: {
       fontSize: 13,
       color: C.sub,
-      marginTop: 14
+      marginTop: 16
     }
   }, "\uC2DC\uAE09\uACFC \uADFC\uBB34\uC2DC\uAC04\uC744 \uB123\uC73C\uBA74 \uCD1D\uAE09\uC5EC\uC561\xB7\uACF5\uC81C\uC561\xB7\uCC28\uC778\uC9C0\uAE09\uC561\uC744 \uACC4\uC0B0\uD569\uB2C8\uB2E4.") : React.createElement(CalcTable, null, s.ju && calcRow("근무분", `시급 ${won(s.wage)}원 × ${hTxt}${cut ? " (원 미만 버림)" : ""}`, `${won(r.base)}원`), s.ju && calcRow("주휴분", r.juH ? `${juTxt} (1일분 원 미만 올림)` : "1주 소정근로시간 15시간 미만 — 주휴 없음(근로기준법 제18조 ③)", `${won(r.juPay)}원`), calcRow("총급여액", s.ju ? "근무분 + 주휴분" : `시급 ${won(s.wage)}원 × ${hTxt}${cut ? " (원 미만 버림)" : ""}`, `${won(r.gross)}원`, {
     big: true
@@ -4560,13 +4562,13 @@ function NetGrossCalc() {
     style: {
       fontSize: 13,
       color: C.sub,
-      marginTop: 14
+      marginTop: 16
     }
   }, "\uBC1B\uACE0 \uC2F6\uC740 \uC2E4\uC218\uB839\uC561\uC744 \uB123\uC73C\uBA74 \uC138\uC804 \uCD1D\uC9C0\uAE09\uC561\uC744 \uCC3E\uC2B5\uB2C8\uB2E4.") : !r ? React.createElement("div", {
     style: {
       fontSize: 13,
       color: C.warn,
-      marginTop: 14
+      marginTop: 16
     }
   }, "\uACC4\uC0B0 \uBC94\uC704\uB97C \uB118\uC5C8\uC2B5\uB2C8\uB2E4(\uC2E4\uC218\uB839\uC561\uC744 \uD655\uC778\uD574 \uC8FC\uC138\uC694).") : React.createElement(PayTable, {
     r: p,
@@ -4668,7 +4670,7 @@ function MinWageCalc() {
   }, React.createElement("span", {
     style: {
       display: "flex",
-      gap: 6,
+      gap: 8,
       alignItems: "center",
       fontSize: 13,
       padding: "9px 0"
@@ -4683,14 +4685,14 @@ function MinWageCalc() {
     style: {
       fontSize: 13,
       color: C.sub,
-      marginTop: 14
+      marginTop: 16
     }
   }, "\uC784\uAE08\uC744 \uB123\uC73C\uBA74 \uCD5C\uC800\uC784\uAE08\uACFC \uBE44\uAD50\uD569\uB2C8\uB2E4.") : React.createElement(React.Fragment, null, React.createElement("div", {
     role: "status",
     style: {
-      marginTop: 14,
-      padding: "10px 14px",
-      borderRadius: 10,
+      marginTop: 16,
+      padding: 16,
+      borderRadius: 12,
       fontWeight: 600,
       fontSize: 14,
       background: r.ok ? C.okSoft : C.warnSoft,
@@ -4766,7 +4768,7 @@ function JuhyuCalc() {
   }, React.createElement("span", {
     style: {
       display: "flex",
-      gap: 6
+      gap: 8
     }
   }, React.createElement(MoneyIn, {
     v: s.wage,
@@ -4851,7 +4853,7 @@ function JuhyuCalc() {
   }, React.createElement("span", {
     style: {
       display: "flex",
-      gap: 6,
+      gap: 8,
       alignItems: "center",
       fontSize: 13,
       padding: "9px 0"
@@ -4864,22 +4866,22 @@ function JuhyuCalc() {
     style: {
       fontSize: 13,
       color: C.warn,
-      marginTop: 14
+      marginTop: 16
     }
   }, "\uB9C8\uC9C0\uB9C9 \uB0A0\uC774 \uC2DC\uC791\uC77C\uBCF4\uB2E4 \uC55E\uC124 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.") : !r ? React.createElement("div", {
     style: {
       fontSize: 13,
       color: C.sub,
-      marginTop: 14
+      marginTop: 16
     }
   }, "\uC2DC\uAE09\uACFC \uAE30\uAC04\uC744 \uB123\uC73C\uBA74 \uACC4\uC0B0\uD569\uB2C8\uB2E4(\uAE30\uAC04\uC740 1\uB144 \uC774\uB0B4).") : React.createElement(React.Fragment, null, React.createElement(RateWarn, {
     warn: r.mw.warn
   }), !r.mw.ok && React.createElement("div", {
     role: "alert",
     style: {
-      marginTop: 12,
-      padding: "9px 12px",
-      borderRadius: 10,
+      marginTop: 16,
+      padding: "8px 16px",
+      borderRadius: 12,
       fontSize: 13,
       background: C.warnSoft,
       color: C.warn,
@@ -4889,9 +4891,9 @@ function JuhyuCalc() {
   }, "\u26A0 \uC2DC\uAE09 ", won(s.wage), "\uC6D0\uC774 ", r.mw.y, "\uB144 \uCD5C\uC800\uC2DC\uAE09 ", won(r.mw.rate), "\uC6D0\uBCF4\uB2E4 \uB0AE\uC2B5\uB2C8\uB2E4(\uC218\uC2B5 \uAC10\uC561 \uB300\uC0C1\uC774\uBA74 '\uCD5C\uC800\uC784\uAE08 \uC704\uBC18 \uD655\uC778' \uD0ED\uC5D0\uC11C \uD655\uC778)."), r.ju <= 0 && React.createElement("div", {
     role: "status",
     style: {
-      marginTop: 14,
-      padding: "10px 14px",
-      borderRadius: 10,
+      marginTop: 16,
+      padding: 16,
+      borderRadius: 12,
       fontWeight: 600,
       fontSize: 14,
       background: "#F7FAFB",
@@ -4923,7 +4925,7 @@ function JuhyuCalc() {
     style: {
       width: "100%",
       borderCollapse: "collapse",
-      marginTop: 6,
+      marginTop: 8,
       fontSize: 13,
       minWidth: 720
     }
@@ -4973,7 +4975,7 @@ function JuhyuCalc() {
       ...calcTd,
       whiteSpace: "nowrap",
       fontWeight: 600,
-      color: w.paid ? C.ok : w.st === "part" ? "#B7791F" : C.warn
+      color: w.paid ? C.ok : w.st === "part" ? C.amber : C.warn
     }
   }, w.st === "part" ? w.paid ? "△ 지급" : "△ 미지급" : w.paid ? "✓ 대상" : "대상 아님"), React.createElement("td", {
     style: {
@@ -5099,7 +5101,7 @@ function ProrateCalc() {
   }, React.createElement("span", {
     style: {
       display: "flex",
-      gap: 6,
+      gap: 8,
       alignItems: "center",
       fontSize: 13,
       padding: "9px 0"
@@ -5112,13 +5114,13 @@ function ProrateCalc() {
     style: {
       fontSize: 13,
       color: C.warn,
-      marginTop: 14
+      marginTop: 16
     }
   }, "\uC2DC\uC791\uC77C\uACFC \uB9C8\uC9C0\uB9C9 \uB0A0\uC740 \uAC19\uC740 \uB2EC \uC548\uC774\uC5B4\uC57C \uD558\uACE0, \uB9C8\uC9C0\uB9C9 \uB0A0\uC774 \uC2DC\uC791\uC77C\uBCF4\uB2E4 \uC55E\uC124 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.") : !r ? React.createElement("div", {
     style: {
       fontSize: 13,
       color: C.sub,
-      marginTop: 14
+      marginTop: 16
     }
   }, "\uC6D4 \uAE09\uC5EC\uC640 \uAE30\uAC04\uC744 \uB123\uC73C\uBA74 \uACC4\uC0B0\uD569\uB2C8\uB2E4.") : React.createElement(React.Fragment, null, React.createElement(CalcTable, null, calcRow("역일(달력 일수) 기준", `${won(s.monthly)}원 × ${r.cal}일 ÷ ${r.dim}일(그 달 전체)`, `${won(r.byCal)}원`, {
     big: true
@@ -5128,16 +5130,16 @@ function ProrateCalc() {
     style: {
       fontSize: 13,
       color: C.sub,
-      marginTop: 14
+      marginTop: 16
     }
   }, "1\uC8FC \uC18C\uC815\uADFC\uB85C\uC2DC\uAC04\uC744 \uB123\uC73C\uBA74 \uCD5C\uC800\uC784\uAE08 \uBBF8\uB2EC \uC5EC\uBD80\uB3C4 \uD655\uC778\uD569\uB2C8\uB2E4.") : React.createElement(React.Fragment, null, React.createElement(RateWarn, {
     warn: m.warn
   }), React.createElement("div", {
     role: "status",
     style: {
-      marginTop: 14,
-      padding: "10px 14px",
-      borderRadius: 10,
+      marginTop: 16,
+      padding: 16,
+      borderRadius: 12,
       fontWeight: 600,
       fontSize: 14,
       background: m.ok ? C.okSoft : C.warnSoft,
@@ -5238,7 +5240,7 @@ function HiSettleCalc() {
     style: {
       fontSize: 13,
       color: C.sub,
-      marginTop: 14
+      marginTop: 16
     }
   }, "\uD655\uC815 \uC0AC\uC5C5\uC18C\uB4DD\uAE08\uC561\uC744 \uB123\uC73C\uBA74 \uACC4\uC0B0\uD569\uB2C8\uB2E4.") : React.createElement(CalcTable, null, line("확정 보수월액", r.mon, `${won(s.income)} ÷ 12`), line("월 건강보험료", r.h, r.cap ? `월 보험료 ${r.cap} 적용 (대표자 전액 부담)` : `보수월액 × ${+(r.R.hi * 100).toFixed(3)}% (대표자 전액 부담)`), line("월 장기요양보험료", r.l, `건강보험료 × ${+(r.R.ltc * 100).toFixed(2)}%`), line("확정 보험료", r.due, `(${won(r.h)} + ${won(r.l)}) × ${months}개월`), line("이미 낸 보험료", s.paid, "입력값"), line("정산 금액", r.diff, "확정 보험료 − 이미 낸 보험료", true)), React.createElement(NoteGrid, null, React.createElement(NoteItem, {
     t: "\uC815\uC0B0 \uBC29\uC2DD"
@@ -5289,7 +5291,7 @@ const CheckIn = ({
 }) => React.createElement("span", {
   style: {
     display: "flex",
-    gap: 6,
+    gap: 8,
     alignItems: "center",
     fontSize: 13,
     padding: "9px 0"
@@ -5313,10 +5315,10 @@ const YeSec = ({
     className: "ye-sec",
     style: {
       border: `1px solid ${shut ? C.soft : C.line}`,
-      borderRadius: 10,
+      borderRadius: 12,
       padding: shut ? "0 12px" : "10px 12px 12px",
       marginTop: fold ? 8 : 12,
-      background: shut ? "#FAFCFD" : "transparent"
+      background: shut ? C.fill : "transparent"
     }
   }, React.createElement("style", null, ".ye-sec input:not([type=checkbox]), .ye-sec select { box-sizing: border-box; }"), React.createElement("div", {
     role: fold ? "button" : undefined,
@@ -5349,7 +5351,9 @@ const YeSec = ({
       width: 16,
       color: C.sub
     }
-  }, open ? "▾" : "▸"), t), shut && sum ? React.createElement("span", {
+  }, React.createElement(Chev, {
+    on: open
+  })), t), shut && sum ? React.createElement("span", {
     style: {
       fontSize: 12,
       fontWeight: 600,
@@ -5407,7 +5411,7 @@ function YeForm({
   }, no), React.createElement("td", {
     style: {
       ...calcTd,
-      padding: "6px 6px",
+      padding: 6,
       paddingLeft: o.in ? 6 + o.in * 14 : 6,
       fontWeight: o.b || o.big ? 600 : 500
     }
@@ -5458,7 +5462,7 @@ function YeTaxTable({
     whiteSpace: "nowrap",
     ...(n ? {
       padding: "4px 3px 6px",
-      fontSize: 11.5
+      fontSize: 12
     } : null)
   };
   const R = [["73. 결정세액", r.dec, r.decL], ["75. 기납부세액 · 주(현)근무지", r.A.paid, r.A.paidL], ["77. 차감징수세액(73 − 74 − 75 − 76)", r.diff, r.diffL]];
@@ -5466,7 +5470,7 @@ function YeTaxTable({
     style: {
       width: "100%",
       borderCollapse: "collapse",
-      marginTop: 12,
+      marginTop: 16,
       fontSize: 13,
       border: `1px solid ${C.line}`,
       ...blk
@@ -6067,24 +6071,24 @@ function YearEndCalc() {
     style: {
       fontSize: 13,
       color: C.sub,
-      marginTop: 14
+      marginTop: 16
     }
   }, "\uC6D4 \uCD1D\uC9C0\uAE09\uC561\uC744 \uB123\uC73C\uBA74 1\uB144\uC73C\uB85C \uD658\uC0B0\uD574 \uACC4\uC0B0\uD569\uB2C8\uB2E4.") : React.createElement(React.Fragment, null, React.createElement("div", {
     role: "status",
     style: {
       marginTop: 16,
-      padding: "12px 16px",
+      padding: 16,
       borderRadius: 12,
       background: refund ? C.okSoft : sum > 0 ? C.warnSoft : "#F2F6F8",
       border: `1px solid ${refund ? C.ok : sum > 0 ? C.warn : C.line}55`,
       display: "flex",
       flexWrap: "wrap",
-      gap: "6px 18px",
+      gap: "8px 16px",
       alignItems: "baseline"
     }
   }, React.createElement("b", {
     style: {
-      fontSize: 17,
+      fontSize: 18,
       color: refund ? C.ok : sum > 0 ? C.warn : C.ink
     }
   }, refund ? `환급 예상 ${won(-sum)}원` : sum > 0 ? `추가 납부 예상 ${won(sum)}원` : "환급·추가 납부 없음"), React.createElement("span", {
@@ -6096,8 +6100,8 @@ function YearEndCalc() {
     style: {
       display: "grid",
       gridTemplateColumns: "repeat(auto-fit, minmax(min(420px, 100%), 1fr))",
-      gap: 12,
-      marginTop: 12,
+      gap: 16,
+      marginTop: 16,
       alignItems: "start"
     }
   }, React.createElement(YeForm, {
@@ -6111,7 +6115,7 @@ function YearEndCalc() {
     how: `월 소득세 ${won(M.it.v)}원 × ${mo}개월${tag(M.it)}${s.bonusTax ? ` + 상여분 ${won(s.bonusTax)}원` : ""}`
   }), React.createElement("details", {
     style: {
-      marginTop: 10,
+      marginTop: 8,
       fontSize: 13
     }
   }, React.createElement("summary", {
@@ -6124,7 +6128,7 @@ function YearEndCalc() {
     style: {
       width: "100%",
       borderCollapse: "collapse",
-      marginTop: 6,
+      marginTop: 8,
       fontSize: 13
     }
   }, React.createElement("thead", null, React.createElement("tr", {
@@ -6182,7 +6186,7 @@ function YearEndCalc() {
     note: `※ 급여대장 월 금액 × ${mo}개월로 1년을 어림한 예상액입니다. 실제 연말정산은 간소화 자료·회사 원천징수 내역으로 다시 계산하며, 주택자금 등 넣지 않은 공제가 있으면 달라집니다.`
   })), React.createElement("details", {
     style: {
-      marginTop: 14
+      marginTop: 16
     }
   }, React.createElement("summary", {
     style: {
@@ -6210,11 +6214,11 @@ function YearEndCalc() {
 function SmeYouthNote() {
   return React.createElement("details", {
     style: {
-      marginTop: 10,
+      marginTop: 8,
       border: `1px solid ${C.accent}40`,
-      borderRadius: 10,
-      padding: "10px 14px",
-      background: "#FAFCFD"
+      borderRadius: 12,
+      padding: 16,
+      background: C.fill
     }
   }, React.createElement("summary", {
     style: {
@@ -6254,9 +6258,9 @@ const n0 = v => Math.max(0, parseInt(v, 10) || 0);
 const calcNoteBox = (col, bg, children) => React.createElement("div", {
   role: "note",
   style: {
-    marginTop: 12,
-    padding: "10px 14px",
-    borderRadius: 10,
+    marginTop: 16,
+    padding: 16,
+    borderRadius: 12,
     fontSize: 13,
     lineHeight: 1.6,
     background: bg,
@@ -6376,13 +6380,13 @@ function RetireCalc() {
     set: up("extra")
   }))), bad && box(C.warn, C.warnSoft, "재직 마지막 날이 입사일보다 빠릅니다."), r && r.warn.map(w => React.createElement(React.Fragment, {
     key: w
-  }, box(C.warn, C.warnSoft, React.createElement(React.Fragment, null, React.createElement("b", null, "\u26A0 \uAE30\uC900 \uD655\uC778 \uD544\uC694"), " \u2014 ", w)))), r && !r.oneYear && box("#B45309", "#FFF8E6", React.createElement(React.Fragment, null, React.createElement("b", null, "\uACC4\uC18D\uADFC\uB85C\uAE30\uAC04 1\uB144 \uBBF8\uB9CC"), " \u2014 \uBC95\uC815 \uD1F4\uC9C1\uAE08 \uB300\uC0C1\uC774 \uC544\uB2D9\uB2C8\uB2E4(\uADFC\uD1F4\uBC95 \uC81C4\uC870 \u2460 \uB2E8\uC11C). \uC544\uB798 \uAE08\uC561\uC740 \uD68C\uC0AC \uADDC\uC815\uC73C\uB85C \uC904 \uB54C\uC758 \uCC38\uACE0\uAC12\uC785\uB2C8\uB2E4.")), r && !r.sev && !s.over && React.createElement("div", {
+  }, box(C.warn, C.warnSoft, React.createElement(React.Fragment, null, React.createElement("b", null, "\u26A0 \uAE30\uC900 \uD655\uC778 \uD544\uC694"), " \u2014 ", w)))), r && !r.oneYear && box(C.amber, C.amberSoft, React.createElement(React.Fragment, null, React.createElement("b", null, "\uACC4\uC18D\uADFC\uB85C\uAE30\uAC04 1\uB144 \uBBF8\uB9CC"), " \u2014 \uBC95\uC815 \uD1F4\uC9C1\uAE08 \uB300\uC0C1\uC774 \uC544\uB2D9\uB2C8\uB2E4(\uADFC\uD1F4\uBC95 \uC81C4\uC870 \u2460 \uB2E8\uC11C). \uC544\uB798 \uAE08\uC561\uC740 \uD68C\uC0AC \uADDC\uC815\uC73C\uB85C \uC904 \uB54C\uC758 \uCC38\uACE0\uAC12\uC785\uB2C8\uB2E4.")), r && !r.sev && !s.over && React.createElement("div", {
     style: {
       fontSize: 13,
       color: C.sub,
-      marginTop: 14
+      marginTop: 16
     }
-  }, "\uC784\uAE08\uC744 \uB123\uC73C\uBA74 \uD1F4\uC9C1\uAE08\uACFC \uD1F4\uC9C1\uC18C\uB4DD\uC138\uB97C \uACC4\uC0B0\uD569\uB2C8\uB2E4."), r && r.income > 0 && !s.over && !s.ordM && box("#B45309", "#FFF8E6", React.createElement(React.Fragment, null, React.createElement("b", null, "\uD1B5\uC0C1\uC784\uAE08\uC744 \uB123\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4"), " \u2014 \uD3C9\uADE0\uC784\uAE08\uC774 \uD1B5\uC0C1\uC784\uAE08\uBCF4\uB2E4 \uC801\uC73C\uBA74 \uD1B5\uC0C1\uC784\uAE08\uC73C\uB85C \uACC4\uC0B0\uD574\uC57C \uD569\uB2C8\uB2E4(\uADFC\uAE30\uBC95 \uC81C2\uC870 \u2461). \uD734\uC9C1\xB7\uACB0\uADFC\uC774 \uC788\uC5C8\uB2E4\uBA74 \uAF2D \uD655\uC778\uD558\uC138\uC694.")), r && r.income > 0 && !s.over && r.byOrd && box(C.accent, C.accentSoft, React.createElement(React.Fragment, null, React.createElement("b", null, "\uD1B5\uC0C1\uC784\uAE08\uC73C\uB85C \uACC4\uC0B0\uD588\uC2B5\uB2C8\uB2E4"), " \u2014 1\uC77C \uD3C9\uADE0\uC784\uAE08 ", day(r.avg), "\uC774 1\uC77C \uD1B5\uC0C1\uC784\uAE08 ", day(r.ord), "\uBCF4\uB2E4 \uC801\uC2B5\uB2C8\uB2E4(\uADFC\uAE30\uBC95 \uC81C2\uC870 \u2461).")), r && r.income > 0 && React.createElement(CalcTable, null, !s.over && React.createElement(React.Fragment, null, calcRow("재직일수", `${s.start} ~ ${s.last}`, `${won(r.tenure)}일`), calcRow("평균임금 산정 기간", `${r.from3} ~ ${s.last}${+s.exD ? ` − 제외 ${+s.exD}일` : ""}`, `${won(r.base)}일`), calcRow("산입 임금", `3개월 임금 ${won(s.pay3)}원${s.bonus ? ` + 상여 ${won(s.bonus)}원 × 3/12` : ""}${s.leave ? ` + 연차수당 ${won(s.leave)}원 × 3/12` : ""}${s.exP ? ` − 제외 임금 ${won(s.exP)}원` : ""}`, `${won(r.wages)}원`), calcRow("1일 평균임금", `산입 임금 ÷ ${won(r.base)}일`, day(r.avg)), calcRow("1일 통상임금", s.ordM ? `월 ${won(s.ordM)}원 ÷ ${+s.ordH}시간 × ${+s.dayH}시간` : "입력 안 함", s.ordM ? day(r.ord) : "-"), calcRow("적용 일급", r.byOrd ? "통상임금 적용(근기법 제2조 ②)" : "평균임금 적용", day(r.use)), calcRow("퇴직금", `일급 × 30일 × ${won(r.tenure)}일 ÷ 365 (원 미만 올림)`, `${won(r.sev)}원`, {
+  }, "\uC784\uAE08\uC744 \uB123\uC73C\uBA74 \uD1F4\uC9C1\uAE08\uACFC \uD1F4\uC9C1\uC18C\uB4DD\uC138\uB97C \uACC4\uC0B0\uD569\uB2C8\uB2E4."), r && r.income > 0 && !s.over && !s.ordM && box(C.amber, C.amberSoft, React.createElement(React.Fragment, null, React.createElement("b", null, "\uD1B5\uC0C1\uC784\uAE08\uC744 \uB123\uC9C0 \uC54A\uC558\uC2B5\uB2C8\uB2E4"), " \u2014 \uD3C9\uADE0\uC784\uAE08\uC774 \uD1B5\uC0C1\uC784\uAE08\uBCF4\uB2E4 \uC801\uC73C\uBA74 \uD1B5\uC0C1\uC784\uAE08\uC73C\uB85C \uACC4\uC0B0\uD574\uC57C \uD569\uB2C8\uB2E4(\uADFC\uAE30\uBC95 \uC81C2\uC870 \u2461). \uD734\uC9C1\xB7\uACB0\uADFC\uC774 \uC788\uC5C8\uB2E4\uBA74 \uAF2D \uD655\uC778\uD558\uC138\uC694.")), r && r.income > 0 && !s.over && r.byOrd && box(C.accent, C.accentSoft, React.createElement(React.Fragment, null, React.createElement("b", null, "\uD1B5\uC0C1\uC784\uAE08\uC73C\uB85C \uACC4\uC0B0\uD588\uC2B5\uB2C8\uB2E4"), " \u2014 1\uC77C \uD3C9\uADE0\uC784\uAE08 ", day(r.avg), "\uC774 1\uC77C \uD1B5\uC0C1\uC784\uAE08 ", day(r.ord), "\uBCF4\uB2E4 \uC801\uC2B5\uB2C8\uB2E4(\uADFC\uAE30\uBC95 \uC81C2\uC870 \u2461).")), r && r.income > 0 && React.createElement(CalcTable, null, !s.over && React.createElement(React.Fragment, null, calcRow("재직일수", `${s.start} ~ ${s.last}`, `${won(r.tenure)}일`), calcRow("평균임금 산정 기간", `${r.from3} ~ ${s.last}${+s.exD ? ` − 제외 ${+s.exD}일` : ""}`, `${won(r.base)}일`), calcRow("산입 임금", `3개월 임금 ${won(s.pay3)}원${s.bonus ? ` + 상여 ${won(s.bonus)}원 × 3/12` : ""}${s.leave ? ` + 연차수당 ${won(s.leave)}원 × 3/12` : ""}${s.exP ? ` − 제외 임금 ${won(s.exP)}원` : ""}`, `${won(r.wages)}원`), calcRow("1일 평균임금", `산입 임금 ÷ ${won(r.base)}일`, day(r.avg)), calcRow("1일 통상임금", s.ordM ? `월 ${won(s.ordM)}원 ÷ ${+s.ordH}시간 × ${+s.dayH}시간` : "입력 안 함", s.ordM ? day(r.ord) : "-"), calcRow("적용 일급", r.byOrd ? "통상임금 적용(근기법 제2조 ②)" : "평균임금 적용", day(r.use)), calcRow("퇴직금", `일급 × 30일 × ${won(r.tenure)}일 ÷ 365 (원 미만 올림)`, `${won(r.sev)}원`, {
     big: true
   })), !!s.over && calcRow("정해진 퇴직금", "입력한 금액", `${won(r.sev)}원`, {
     big: true
@@ -6492,7 +6496,7 @@ function InheritCalc() {
     style: {
       display: "flex",
       alignItems: "center",
-      gap: 6,
+      gap: 8,
       fontSize: 13,
       fontWeight: 600,
       color: C.ink,
@@ -6564,7 +6568,7 @@ function InheritCalc() {
     key: i,
     style: {
       ...calcGrid,
-      marginBottom: 6
+      marginBottom: 8
     }
   }, React.createElement(CalcField, {
     label: `대상 기간 ${i + 1}`
@@ -6772,7 +6776,7 @@ function InheritCalc() {
     set: up("credit")
   })), ck("filed", "기한 안에 신고", "신고세액공제 3%(제69조) — 끄면 일괄공제 5억 고정(제21조 ① 단서)")), r.err && box(C.sub, C.soft, r.err), r.warn.map(w => React.createElement(React.Fragment, {
     key: w
-  }, box("#B45309", "#FFF8E6", w))), !r.err && React.createElement(CalcTable, null, r.rows.map(x => calcRow(x.k, x.how, money(x.v), ["상속세 과세가액", "과세표준", "산출세액"].includes(x.k) ? {
+  }, box(C.amber, C.amberSoft, w))), !r.err && React.createElement(CalcTable, null, r.rows.map(x => calcRow(x.k, x.how, money(x.v), ["상속세 과세가액", "과세표준", "산출세액"].includes(x.k) ? {
     col: C.ink
   } : {})), calcRow("납부할 세액", `신고기한 ${r.due}${pay > 2e7 ? " · 분납(50% 이하, 2개월)·연부연납(담보, 10년) 가능" : pay > 1e7 ? " · 분납(1천만 초과분, 2개월) 가능" : ""}`, money(pay), {
     big: true
@@ -6862,7 +6866,7 @@ function YangdoCalc() {
     style: {
       display: "flex",
       alignItems: "center",
-      gap: 6,
+      gap: 8,
       fontSize: 13,
       fontWeight: 600,
       color: C.ink,
@@ -6989,7 +6993,7 @@ function YangdoCalc() {
     set: up("redLocal")
   })), ck("nong", "농어촌특별세 대상", "감면세액 × 20%(자경농지 등 비과세 감면은 끔)"), ck("basicUsed", "올해 기본공제 이미 사용", "같은 해 앞선 양도에서 250만 원 공제"), ck("efile", "전자신고세액공제 2만 원", "납세자가 직접 전자 예정신고할 때만 — 세무사 대리 신고는 해당 없음(조특법 제104조의8 ①·③)")), r.err && box(C.sub, C.soft, r.err), r.warn.map(w => React.createElement(React.Fragment, {
     key: w
-  }, box("#B45309", "#FFF8E6", w))), !r.err && React.createElement(CalcTable, null, r.rows.map(x => calcRow(x.k, x.how, money(x.v), ["양도소득세", "지방소득세"].includes(x.k) ? {
+  }, box(C.amber, C.amberSoft, w))), !r.err && React.createElement(CalcTable, null, r.rows.map(x => calcRow(x.k, x.how, money(x.v), ["양도소득세", "지방소득세"].includes(x.k) ? {
     col: C.ink
   } : {})), calcRow("납부할 세액 합계", `양도소득세${r.nong ? " + 농특세" : ""} + 지방소득세 · 신고기한 ${r.due}`, money(r.total), {
     big: true
@@ -7053,7 +7057,7 @@ function GiftCalc() {
     style: {
       display: "flex",
       alignItems: "center",
-      gap: 6,
+      gap: 8,
       fontSize: 13,
       fontWeight: 600,
       color: C.ink,
@@ -7189,7 +7193,7 @@ function GiftCalc() {
     set: up("otherCredit")
   })), ck("late", "신고기한 뒤 신고", "신고세액공제 3% 없음(제69조 ②)")), r.err && box(C.sub, C.soft, r.err), r.warn.map(w => React.createElement(React.Fragment, {
     key: w
-  }, box("#B45309", "#FFF8E6", w))), !r.err && React.createElement(CalcTable, null, r.rows.filter(x => x.k !== "납부할 증여세").map(x => calcRow(x.k, x.how, money(x.v))), calcRow("납부할 증여세", `10원 미만 버림 · 신고·납부기한 ${r.due}${r.split ? ` · 분납 가능 ${won(r.split)}원(기한 뒤 2개월 안, 제70조 ②)` : ""}`, money(r.pay), {
+  }, box(C.amber, C.amberSoft, w))), !r.err && React.createElement(CalcTable, null, r.rows.filter(x => x.k !== "납부할 증여세").map(x => calcRow(x.k, x.how, money(x.v))), calcRow("납부할 증여세", `10원 미만 버림 · 신고·납부기한 ${r.due}${r.split ? ` · 분납 가능 ${won(r.split)}원(기한 뒤 2개월 안, 제70조 ②)` : ""}`, money(r.pay), {
     big: true
   })), React.createElement(NoteGrid, null, React.createElement(NoteItem, {
     t: "\uD655\uC778\uD560 \uAC83"
@@ -7292,7 +7296,7 @@ function PayDivOneYear() {
     }
   }, "\uBC95\uC778\uC138\uBC95 \uC81C60\uC870\uC7582 \u2460 1\uD638 \uBC95\uC778 \u2014 2\uC5B5 \uC6D0 \uC774\uD558\uC5D0\uB3C4 20%"))), r.err && box(C.sub, C.soft, r.err), [...new Set(r.warn)].map(w => React.createElement(React.Fragment, {
     key: w
-  }, box("#B45309", "#FFF8E6", w))), !r.err && React.createElement(React.Fragment, null, React.createElement("div", {
+  }, box(C.amber, C.amberSoft, w))), !r.err && React.createElement(React.Fragment, null, React.createElement("div", {
     style: {
       overflowX: "auto"
     }
@@ -7300,7 +7304,7 @@ function PayDivOneYear() {
     style: {
       width: "100%",
       borderCollapse: "collapse",
-      marginTop: 14,
+      marginTop: 16,
       fontSize: 13
     }
   }, React.createElement("thead", null, React.createElement("tr", null, React.createElement("th", {
@@ -7336,7 +7340,7 @@ function PayDivOneYear() {
     style: {
       ...num,
       fontWeight: 600,
-      fontSize: 15,
+      fontSize: 16,
       color: i === r.low ? C.accent : C.ink
     }
   }, wonSign(c.burden)))), React.createElement("tr", null, React.createElement("td", {
@@ -7438,7 +7442,7 @@ const PdBig = ({
     minWidth: 0,
     background: on ? C.soft : "transparent",
     borderRadius: 12,
-    padding: "10px 12px"
+    padding: 16
   }
 }, React.createElement("div", {
   style: {
@@ -7534,12 +7538,12 @@ function PayDivPlanCalc() {
     }
   }, "\uBC95\uC778\uC138\uBC95 \uC81C60\uC870\uC7582 \u2460 1\uD638 \u2014 2\uC5B5 \uC6D0 \uC774\uD558\uC5D0\uB3C4 20%"))), r.err && box(C.sub, C.soft, r.err), (r.warn || []).map(w => React.createElement(React.Fragment, {
     key: w
-  }, box("#B45309", "#FFF8E6", w))), !r.err && React.createElement(React.Fragment, null, React.createElement("div", {
+  }, box(C.amber, C.amberSoft, w))), !r.err && React.createElement(React.Fragment, null, React.createElement("div", {
     style: {
       display: "flex",
       gap: 8,
       flexWrap: "wrap",
-      marginTop: 14
+      marginTop: 16
     }
   }, ways.map(([t, v], i) => React.createElement(PdBig, {
     key: t,
@@ -7554,7 +7558,7 @@ function PayDivPlanCalc() {
     style: {
       width: "100%",
       borderCollapse: "collapse",
-      marginTop: 10,
+      marginTop: 8,
       fontSize: 13
     }
   }, React.createElement("thead", null, React.createElement("tr", null, ["연도", "급여", "배당", "세금·보험료(나눠 받기)", "법인에 남는 금액", "쌓인 이익잉여금", "몰아 받기면", "전부 급여면"].map((h, i) => React.createElement("th", {
@@ -7590,7 +7594,7 @@ function PayDivPlanCalc() {
   }, wonSign(x.keep)), React.createElement("td", {
     style: {
       ...pdNum,
-      color: x.acc < 0 ? "#B45309" : C.ink
+      color: x.acc < 0 ? C.amber : C.ink
     }
   }, wonSign(x.acc)), React.createElement("td", {
     style: pdNum
@@ -7722,12 +7726,12 @@ function PayDivRetireCalc() {
     label: "\uBD80\uB3D9\uC0B0\uC784\uB300\uC5C5 \uC8FC\uC5C5 \uB4F1 \uC18C\uADDC\uBAA8 \uBC95\uC778"
   }))), r.err && box(C.sub, C.soft, r.err), (r.warn || []).map(w => React.createElement(React.Fragment, {
     key: w
-  }, box("#B45309", "#FFF8E6", w))), !r.err && React.createElement(React.Fragment, null, React.createElement("div", {
+  }, box(C.amber, C.amberSoft, w))), !r.err && React.createElement(React.Fragment, null, React.createElement("div", {
     style: {
       display: "flex",
       gap: 8,
       flexWrap: "wrap",
-      marginTop: 14
+      marginTop: 16
     }
   }, React.createElement(PdBig, {
     t: "\uBC1B\uC744 \uD1F4\uC9C1\uAE08",
@@ -7749,7 +7753,7 @@ function PayDivRetireCalc() {
     style: {
       width: "100%",
       borderCollapse: "collapse",
-      marginTop: 14,
+      marginTop: 16,
       fontSize: 13
     }
   }, React.createElement("thead", null, React.createElement("tr", null, React.createElement("th", {
@@ -7784,7 +7788,7 @@ function PayDivRetireCalc() {
     style: {
       ...pdNum,
       fontWeight: 600,
-      fontSize: 15,
+      fontSize: 16,
       color: i === r.low ? C.accent : C.ink
     }
   }, wonSign(c.burden)))), React.createElement("tr", null, React.createElement("td", {
@@ -7878,7 +7882,7 @@ function PayDivFamilyCalc() {
     style: {
       width: "100%",
       borderCollapse: "collapse",
-      marginTop: 12,
+      marginTop: 16,
       fontSize: 13
     }
   }, React.createElement("thead", null, React.createElement("tr", null, ["주주", "지분율 %", "받을 배당(비우면 지분대로)", "그 사람 연 급여", "미성년", "늘어나는 세금", ""].map((h, i) => React.createElement("th", {
@@ -7943,7 +7947,7 @@ function PayDivFamilyCalc() {
     }, live && x ? React.createElement(React.Fragment, null, won(x.sum), React.createElement("div", {
       style: {
         fontSize: 11,
-        color: x.over ? "#B45309" : C.sub
+        color: x.over ? C.amber : C.sub
       }
     }, x.D ? x.sep ? "분리과세 14%" : "종합과세" : "배당 없음", x.over ? ` · 초과배당 ${won(x.over)}원${x.gift && x.gift.tax !== null ? ` · 증여세 어림 ${won(x.gift.tax)}원` : ""}` : "")) : "-"), React.createElement("td", {
       style: calcTd
@@ -7973,12 +7977,12 @@ function PayDivFamilyCalc() {
     }))
   }, "+ \uC8FC\uC8FC \uB123\uAE30"), r.err && box(C.sub, C.soft, r.err), (r.warn || []).map(w => React.createElement(React.Fragment, {
     key: w
-  }, box("#B45309", "#FFF8E6", w))), !r.err && React.createElement("div", {
+  }, box(C.amber, C.amberSoft, w))), !r.err && React.createElement("div", {
     style: {
       display: "flex",
       gap: 8,
       flexWrap: "wrap",
-      marginTop: 14
+      marginTop: 16
     }
   }, React.createElement(PdBig, {
     t: "\uC9C0\uAE08 \uC9C0\uBD84\uB300\uB85C \u2014 \uAC00\uC871 \uC138\uAE08 \uD569\uACC4",
@@ -8103,7 +8107,7 @@ function AcqTaxCalc() {
     hint: "12\uC5B5 \uC6D0 \uC774\uD558 \xB7 2028-12-31\uAE4C\uC9C0 \u2014 \uC694\uAC74\uC740 \uC9C1\uC811 \uD655\uC778"
   }, sel("first", [["", "해당 없음"], ["gen", "해당 — 200만 원 한도"], ["small", "소형주택·인구감소지역 — 300만 원 한도"]]))), r.err && box(C.sub, C.soft, r.err), r.warn.map(w => React.createElement(React.Fragment, {
     key: w
-  }, box("#B45309", "#FFF8E6", w))), !r.err && React.createElement(CalcTable, null, r.rows.filter(x => x.k !== "납부할 세액 합계").map(x => calcRow(x.k, x.how, wonSign(x.v))), r.rows.filter(x => x.k === "납부할 세액 합계").map(x => calcRow(x.k, x.how, wonSign(x.v), {
+  }, box(C.amber, C.amberSoft, w))), !r.err && React.createElement(CalcTable, null, r.rows.filter(x => x.k !== "납부할 세액 합계").map(x => calcRow(x.k, x.how, wonSign(x.v))), r.rows.filter(x => x.k === "납부할 세액 합계").map(x => calcRow(x.k, x.how, wonSign(x.v), {
     big: true
   }))), React.createElement(NoteGrid, null, React.createElement(NoteItem, {
     t: "\uACC4\uC0B0 \uAE30\uC900(\uBC95\uB839 \uC6D0\uBB38 \uD655\uC778 2026-11-22)"
@@ -8142,7 +8146,7 @@ function CalcPage() {
     style: {
       fontSize: 12,
       color: C.sub,
-      marginTop: 10
+      marginTop: 8
     }
   }, "\uCC38\uACE0\uC6A9 \uACC4\uC0B0\uC785\uB2C8\uB2E4. \uC785\uB825\uAC12\uC740 \uC800\uC7A5\uD558\uC9C0 \uC54A\uC73C\uBA70, \uC2E4\uC81C \uC2E0\uACE0\xB7\uACE0\uC9C0 \uAE08\uC561\uC740 \uD648\uD0DD\uC2A4\xB7\uACF5\uB2E8 \uD654\uBA74\uC73C\uB85C \uD655\uC778\uD558\uC138\uC694."));
 }
