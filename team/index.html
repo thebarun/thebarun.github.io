@@ -181,6 +181,30 @@ svg.i{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-widt
 .due{display:inline-flex;align-items:center;gap:3px;font-weight:600}
 .due.over{color:var(--danger)}
 .due.today{color:var(--accent)}
+/* 할 일 8가지(2026-12-20 대표님 요청) — PC 할 일 화면과 같은 깃발·마감 색·하위 할 일·막대(보드는 화면이 좁아 PC 만) */
+.task .due{border-radius:8px;padding:0 8px;background:var(--surface-2)}
+.task:hover .due:not(.over):not(.now):not(.soon){background:var(--surface)}
+.task .due.over{background:var(--danger);color:var(--surface)}
+.task .due.now{background:var(--danger-soft);color:var(--danger)}
+.task .due.soon{background:var(--accent-soft);color:var(--accent)}
+.task.done .due{font-weight:400}
+.tkflag{display:inline-flex;align-items:center;gap:4px;font-weight:600}
+.tkflag svg,.home-row .t b svg{width:14px;height:14px;fill:currentColor;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+.home-row .t b svg{vertical-align:-2px;margin-right:4px}
+.f-높음{color:var(--danger)}.f-중간{color:var(--accent)}.f-낮음{color:#2F5D8C}
+@media (prefers-color-scheme: dark){.f-낮음{color:#7FB0E0}}
+.task-main{flex:1;min-width:0}
+.tkbar{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;border:0;background:none;padding:0;font-size:13px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
+.tkbar i{flex:1;height:6px;border-radius:999px;background:var(--border);overflow:hidden}
+.tkbar i b{display:block;height:100%;border-radius:999px;background:var(--primary);transform-origin:left;transition:transform .24s ease-out}
+.tkbar.all{color:var(--ok)}.tkbar.all i b{background:var(--ok)}
+.tksub{display:flex;align-items:flex-start;gap:10px;padding:8px 0;font-size:14px;cursor:pointer}
+.tksub input{width:18px;height:18px;margin:2px 0 0;flex:none;accent-color:var(--ok)}
+.tksub.ok span{color:var(--muted);text-decoration:line-through}
+.tkedit{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.tkedit input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:var(--ok)}
+.tkedit .input{flex:1;min-width:0}
+@keyframes tkstrike{to{background-size:100% 1.5px}}
 .empty{color:var(--muted);text-align:center;padding:28px 12px;font-size:14px}
 .skel{height:44px;border-radius:var(--radius-sm);background:linear-gradient(90deg,var(--surface-2),var(--border),var(--surface-2));background-size:200% 100%;animation:sh 1.2s infinite;margin:8px 0}
 @keyframes sh{to{background-position:-200% 0}}
@@ -277,6 +301,9 @@ dialog::backdrop{background:rgba(15,30,45,.5)}
 .task.is-new{background:var(--primary-soft)}
 .task.leaving{opacity:.35;transition:opacity .25s ease}
 .task.leaving .task-title{text-decoration:line-through}
+.task.leaving.struck{transition-delay:.3s}
+.task.leaving.struck .task-title{display:inline;text-decoration:none;background:linear-gradient(currentColor,currentColor) no-repeat 0 55%/0 1.5px;animation:tkstrike .3s ease-out forwards}
+@media (prefers-reduced-motion:reduce){.task.leaving.struck .task-title{text-decoration:line-through}}
 .task.saving{opacity:.85}
 /* 저장 상태 */
 .alert-bar.save-bar{border-left-color:#B45309}
@@ -821,6 +848,8 @@ body[data-cur="calc"] .wrap{padding-bottom:0}
       <div class="field"><label for="tWho">담당자</label><select id="tWho" class="select"></select></div>
       <div class="field"><label for="tDue">마감일</label><input id="tDue" class="input" type="date"></div>
     </div>
+    <div class="field"><label for="tFlag">우선순위</label><select id="tFlag" class="select"><option value="">깃발 없음</option><option>높음</option><option>중간</option><option>낮음</option></select></div>
+    <div class="field"><span class="lbl">하위 할 일</span><div id="tSubs"></div><div class="row"><input class="input" aria-label="하위 할 일 추가" placeholder="작은 단계를 쓰고 추가" maxlength="200"><button type="button" class="btn" data-subadd="tSubs" style="flex:none">추가</button></div></div>
     <div class="field"><label for="tNotes">메모</label><textarea id="tNotes" class="textarea" maxlength="8000"></textarea></div>
     <div class="tthread" id="tThread"></div>
     <div class="dlg-foot">
@@ -837,12 +866,14 @@ body[data-cur="calc"] .wrap{padding-bottom:0}
 <dialog id="addDlg">
   <form class="dlg" id="quickAdd" autocomplete="off">
     <div class="dlg-head"><h2 id="addDlgTitle">할 일 추가</h2><button type="button" class="dlg-x" data-close aria-label="닫기">✕</button></div>
-    <div class="field"><label for="qTitle">내용</label><input id="qTitle" class="input" placeholder="할 일 추가 (예: (주)한빛 부가세 자료 요청)" required maxlength="500"></div>
+    <div class="field"><label for="qTitle">내용</label><input id="qTitle" class="input" placeholder="예: 부가세 자료 요청 @내일 !높음" required maxlength="500"><span class="hint" id="qHint" role="status" style="margin:0">@내일 · @금요일 · @12/30 · !높음 을 함께 쓸 수 있습니다</span></div>
     <div class="field" id="qDestField"><label for="qDest">넣을 목록</label><select id="qDest" class="select"></select></div>
     <div class="field"><label for="qClient">거래처 (선택)</label><input id="qClient" class="input" list="qClientList" placeholder="거래처 이름" maxlength="100"><datalist id="qClientList"></datalist></div>
     <div class="field"><label for="qDue">마감일</label>
       <div class="chips" id="qDueChips" role="group" aria-label="마감 빠른 선택" style="margin:0 0 6px"><button type="button" class="chip" data-qdue="0" aria-pressed="false">오늘</button><button type="button" class="chip" data-qdue="1" aria-pressed="false">내일</button><button type="button" class="chip" data-qdue="7" aria-pressed="false">다음 주</button></div>
       <div class="row"><input id="qDue" class="input" type="date"><select id="qRep" class="select" aria-label="반복" title="반복 = 마감일의 날짜(매월)·요일(매주). 완료하면 다음 회차가 생깁니다"><option value="">반복 없음</option><option value="월">매월</option><option value="주">매주</option></select></div></div>
+    <div class="field"><label for="qFlag">우선순위</label><select id="qFlag" class="select"><option value="">깃발 없음</option><option>높음</option><option>중간</option><option>낮음</option></select></div>
+    <div class="field"><span class="lbl">하위 할 일</span><div id="qSubs"></div><div class="row"><input class="input" aria-label="하위 할 일 추가" placeholder="작은 단계를 쓰고 추가" maxlength="200"><button type="button" class="btn" data-subadd="qSubs" style="flex:none">추가</button></div></div>
     <div class="field" id="qPickField"><div class="pick" id="qPick" role="group" aria-label="담당자 선택 (여러 명 가능)"></div></div>
     <div class="dlg-foot">
       <span class="sp"></span>
@@ -1007,6 +1038,88 @@ function dueLabel(s){
   if (n < 0) return (-n) + '일 지남';
   return md(s);
 }
+/* TASK-CALC 시작 — 팀대시보드/Index.html 에 똑같은 사본이 있음. 한쪽을 고치면 다른 쪽도(프로그램/task_selftest.js 가 같은지 봄) */
+const TK_FLAGS = ["높음", "중간", "낮음"];
+const TK_FLAG_RE = /⟨깃발: (높음|중간|낮음)⟩/, TK_REP_RE = /⟨반복: 매(?:월 \d{1,2}|주 [일월화수목금토])⟩/;
+function tkRead(notes) { /* 메모 → { flag, rep, subs: [{ t, ok }], text } */
+  const s = String(notes || ""), f = s.match(TK_FLAG_RE), r = s.match(TK_REP_RE), subs = [], rest = [];
+  s.replace(TK_FLAG_RE, "").replace(TK_REP_RE, "").split("\n").forEach((l) => {
+    const m = l.match(/^\s*([☐☑])\s*(.*?)\s*$/);
+    if (!m) rest.push(l); else if (m[2]) subs.push({ t: m[2], ok: m[1] === "☑" });
+  });
+  return { flag: f ? f[1] : "", rep: r ? r[0] : "", subs, text: rest.join("\n").trim() };
+}
+function tkWrite(o) {
+  const head = [o.flag ? "⟨깃발: " + o.flag + "⟩" : "", o.rep || ""].filter(Boolean).join(" ");
+  const subs = (o.subs || []).filter((s) => s.t.trim()).map((s) => (s.ok ? "☑ " : "☐ ") + s.t.trim().replace(/\s*\n\s*/g, " "));
+  return [head].concat(subs, [String(o.text || "").trim()]).filter(Boolean).join("\n");
+}
+const tkIso = (y, m, d) => { const t = new Date(y, m - 1, d); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); };
+const tkCut = (iso) => iso.split("-").map(Number);
+function tkDueOf(due, today, done) { /* 마감 → { t: 글자, k: over·now·soon·near·'' } */
+  const [y, m, d] = tkCut(due), a = new Date(y, m - 1, d), [ty, tm, td] = tkCut(today), n = Math.round((a - new Date(ty, tm - 1, td)) / 86400000);
+  const md = (y === ty ? "" : y + "/") + m + "/" + d + "(" + "일월화수목금토"[a.getDay()] + ")";
+  if (done) return { t: md, k: "" };
+  return n < 0 ? { t: -n + "일 지남", k: "over" } : n === 0 ? { t: "오늘", k: "now" } : n === 1 ? { t: "내일", k: "soon" } : n <= 7 ? { t: "D-" + n, k: "near" } : { t: md, k: "" };
+}
+/* 한 줄 → { title, due, flag, rep, who }. 띄어 쓴 낱말이 @날짜 · @이름 · @매주월 · @매월10 · !높음 일 때만 빼고, 모르는 낱말은 제목에 남김. names = [[이름, [부르는 말…]], …] */
+function tkQuick(line, today, names) {
+  const [ty, tm, td] = tkCut(today), wd = new Date(ty, tm - 1, td).getDay(), W = "일월화수목금토";
+  const plus = (n) => tkIso(ty, tm, td + n), real = (y, m, d) => { const t = new Date(y, m - 1, d); return t.getMonth() === m - 1 && t.getDate() === d; };
+  const monthly = (n) => { for (let i = 0; i < 2; i++) { const last = new Date(ty, tm + i, 0).getDate(), v = tkIso(ty, tm + i, Math.min(n, last)); if (v >= today) return v; } return ""; };
+  const dateOf = (w) => {
+    const fix = { 오늘: 0, 내일: 1, 모레: 2, 글피: 3, 다음주: 7 }[w];
+    if (fix !== undefined) return plus(fix);
+    let m = w.match(/^다음주([일월화수목금토])(?:요일)?$/);
+    if (m) return plus(7 - ((wd + 6) % 7) + ((W.indexOf(m[1]) + 6) % 7));
+    m = w.match(/^([일월화수목금토])(?:요일)?$/);
+    if (m) return plus((W.indexOf(m[1]) - wd + 7) % 7);
+    m = w.match(/^(\d{1,3})일(?:뒤|후)$/);
+    if (m) return plus(+m[1]);
+    m = w.match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})$/);
+    if (m) return real(+m[1], +m[2], +m[3]) ? tkIso(+m[1], +m[2], +m[3]) : "";
+    m = w.match(/^(\d{1,2})(?:[-./]|월)(\d{1,2})일?$/);
+    if (m) { const y = [ty, ty + 1].find((y) => real(y, +m[1], +m[2]) && tkIso(y, +m[1], +m[2]) >= today); return y ? tkIso(y, +m[1], +m[2]) : ""; }
+    m = w.match(/^(\d{1,2})일$/);
+    if (m && +m[1]) { for (let i = 0; i < 3; i++) if (new Date(ty, tm + i, 0).getDate() >= +m[1] && tkIso(ty, tm + i, +m[1]) >= today) return tkIso(ty, tm + i, +m[1]); }
+    return "";
+  };
+  const out = { title: "", due: "", flag: "", rep: "", who: [] }, keep = [];
+  String(line || "").trim().split(/\s+/).forEach((w) => {
+    const at = /^[@＠](.+)$/.exec(w), ex = /^[!！](.+)$/.exec(w);
+    if (ex && !out.flag) {
+      const f = { 높음: "높음", 급함: "높음", 중간: "중간", 보통: "중간", 낮음: "낮음" }[ex[1]];
+      if (f) { out.flag = f; return; }
+    }
+    if (at) {
+      const r = out.due ? null : at[1].match(/^매(?:주([일월화수목금토])(?:요일)?|월(\d{1,2})일?)$/);
+      if (r && r[1]) { out.due = dateOf(r[1]); out.rep = "⟨반복: 매주 " + r[1] + "⟩"; return; }
+      if (r && +r[2] >= 1 && +r[2] <= 31) { out.due = monthly(+r[2]); out.rep = "⟨반복: 매월 " + +r[2] + "⟩"; return; }
+      const v = out.due ? "" : dateOf(at[1]);
+      if (v) { out.due = v; return; }
+      const hit = (names || []).filter((n) => n[1].indexOf(at[1]) >= 0);
+      if (hit.length === 1) { if (out.who.indexOf(hit[0][0]) < 0) out.who.push(hit[0][0]); return; }
+    }
+    keep.push(w);
+  });
+  out.title = keep.join(" ");
+  return out;
+}
+/* TASK-CALC 끝 */
+const flagIcon = f => f ? '<svg class="f-' + f + '" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h14l-3 5 3 5H5"/></svg>' : '';
+const dueChip = x => { const o = tkDueOf(x.due, todayStr(), x.done); return '<span class="due ' + o.k + '" title="마감 ' + esc(md(x.due)) + '">' + esc(o.t) + '</span>'; };
+const subOpen = {}; /* 펼친 할 일 — 다시 그려도 그대로 */
+function subsHtml(x, subs){
+  if (!subs.length) return '';
+  const n = subs.filter(s => s.ok).length, op = !!subOpen[x.id];
+  return '<button type="button" class="tkbar' + (n === subs.length ? ' all' : '') + '" data-subs="' + esc(x.id) + '" aria-expanded="' + op + '" aria-label="하위 할 일 ' + subs.length + '개 중 ' + n + '개 끝남"><i><b style="transform:scaleX(' + n / subs.length + ')"></b></i>' + n + '/' + subs.length + '</button>' +
+    (op ? subs.map((s, i) => '<label class="tksub' + (s.ok ? ' ok' : '') + '"><input type="checkbox" data-sub="' + esc(x.id) + '" data-i="' + i + '"' + (s.ok ? ' checked' : '') + '><span>' + esc(s.t) + '</span></label>').join('') : '');
+}
+/* 창의 하위 할 일 칸 */
+const subRow = s => '<div class="tkedit"><input type="checkbox" aria-label="끝냄"' + (s.ok ? ' checked' : '') + '><input class="input" aria-label="하위 할 일" maxlength="200" value="' + esc(s.t) + '"><button type="button" class="btn" data-subdel>삭제</button></div>';
+const subsGet = box => { const left = box.parentNode.querySelector('.row .input').value.trim(); /* [추가] 를 안 누르고 저장해도 안 잃게 */
+  return Array.from(box.children).map(d => ({ ok: d.children[0].checked, t: d.children[1].value })).concat(left ? [{ ok: false, t: left }] : []); };
+const subsSet = (box, subs) => { box.innerHTML = subs.map(subRow).join(''); box.parentNode.querySelector('.row .input').value = ''; };
 function ago(ms){
   const m = Math.round((Date.now() - ms) / 60000);
   if (m < 1) return '방금';
@@ -1177,7 +1290,7 @@ function renderStats(){
   $('#sDue').textContent = due; $('#sDue').classList.toggle('hot', due > 0);
   const top = open.slice().sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999')).slice(0, 3), t = todayStr();
   $('#homeTasks').innerHTML = top.length ? top.map(x =>
-    '<li><button type="button" class="home-row" data-htask="' + esc(x.id) + '"><span class="when' + (x.due && x.due < t ? ' hot' : x.due === t ? ' now' : '') + '">' + (x.due ? esc(dueLabel(x.due)) : '기한 없음') + '</span><span class="t"><b>' + esc(x.title) + '</b>' +
+    '<li><button type="button" class="home-row" data-htask="' + esc(x.id) + '"><span class="when' + (x.due && x.due < t ? ' hot' : x.due === t ? ' now' : '') + '">' + (x.due ? esc(tkDueOf(x.due, t).t) : '기한 없음') + '</span><span class="t"><b>' + flagIcon(tkRead(x.notes).flag) + esc(x.title) + '</b>' +
       (x.team && x.requester && x.requester !== S.me ? '<small>지시 · ' + esc(nmT(x.requester)) + '</small>' : '') + '</span>' + icon('chev') + '</button></li>').join('')
     : '<li><p class="home-empty">' + (S.loaded ? '진행 중인 업무가 없습니다.' : '불러오는 중…') + '</p></li>';
 }
@@ -1206,10 +1319,10 @@ function renderChips(){
 }
 
 function taskItem(x){
-  const t = todayStr();
-  const over = !x.done && x.due && x.due < t;
-  const dueCls = over ? 'over' : (!x.done && x.due === t ? 'today' : '');
-  const meta = [];
+  const tk = tkRead(x.notes), meta = [];
+  if (tk.flag) meta.push('<span class="tkflag f-' + tk.flag + '">' + flagIcon(tk.flag) + tk.flag + '</span>');
+  if (x.due) meta.push(dueChip(x));
+  if (tk.rep) meta.push('<span>' + icon('refresh') + ' ' + esc(tk.rep.replace(/^⟨반복: |⟩$/g, '')) + (tk.rep.indexOf('매월') > 0 ? '일' : '요일') + '</span>');
   if (S.space === 'mine') {
     // 내 할 일에서는 담당자(=나) 대신 어디에 있는 할 일인지 표시
     meta.push(x.team
@@ -1220,21 +1333,20 @@ function taskItem(x){
     meta.push('<span class="flow">' + (x.requester ? av(x.requester) + esc(nmT(x.requester)) + ' →' : '') + '</span>' +
       aWho(x).map(w => '<span class="who">' + av(w) + esc(nmT(w)) + (w === S.me ? ' (나)' : '') + '</span>').join(' '));
   }
-  if (x.due) meta.push('<span class="due ' + dueCls + '">' + esc(dueLabel(x.due)) + '</span>');
   if (!x.done && ST_LABEL[x.status]) meta.push('<span class="stchip ' + (x.status === '검토대기' ? 'rv' : 'pg') + '">' + ST_LABEL[x.status] + '</span>');
   const talk = (x.comments || []).filter(c => c.kind !== 'sys').length;
   if (talk) meta.push('<span>' + talk + '</span>');
   if (readTracked(x) && !(aHas(x, S.me) && aGot(x).length === 1) && (!x.done || x.readAt)) { const g = aGot(x), n = g.filter(w => readOf(x, w)).length; /* 여러 명이면 '읽음 1/2' */
     meta.push(n === g.length ? '<span class="rd ok">읽음 ' + (g.length > 1 ? n + '/' + g.length : rdTime(readOf(x, g[0]))) + '</span>' : '<span class="rd no">' + (g.length > 1 ? '읽음 ' + n + '/' + g.length : '안 읽음') + '</span>'); }
-  if (x.notes) meta.push('<span class="note">' + esc(x.notes.split('\n')[0]) + '</span>');
+  if (tk.text) meta.push('<span class="note">' + esc(tk.text.split('\n')[0]) + '</span>');
   const isNew = S.newIds.indexOf(x.id) >= 0;
   const o = x._op && opOf(x._op);
   return '<li class="task' + (x.done ? ' done' : '') + (isNew ? ' is-new' : '') + (o && !o.failed ? ' saving' : '') + '">' +
     '<button class="check" data-toggle="' + esc(x.id) + '" aria-label="' + (x.done ? '완료 취소: ' : needsReview(x) ? '검토 요청: ' : '완료 처리: ') + esc(x.title) + '">' + icon('check') + '</button>' +
-    '<div class="task-body" data-edit="' + esc(x.id) + '" role="button" tabindex="0">' +
+    '<div class="task-main"><div class="task-body" data-edit="' + esc(x.id) + '" role="button" tabindex="0">' +
       '<div class="task-title">' + (isNew ? '<span class="new-badge">NEW</span>' : '') + esc(x.title) + saveFlag(x) + '</div>' +
       (meta.length ? '<div class="task-meta">' + meta.join('') + '</div>' : '') +
-    '</div></li>';
+    '</div>' + subsHtml(x, tk.subs) + '</div></li>';
 }
 
 function renderTasks(){
@@ -1254,7 +1366,8 @@ function renderTasks(){
     box.innerHTML = done.length ? '<ul class="tasks">' + done.map(taskItem).join('') + '</ul>' : '<div class="empty">최근 완료한 할 일이 없습니다.</div>';
     return;
   }
-  const byDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999');
+  const rank = x => { const i = TK_FLAGS.indexOf(tkRead(x.notes).flag); return i < 0 ? 1.5 : i; }; /* 같은 날이면 깃발 높은 것부터(PC 와 같음) */
+  const byDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || rank(a) - rank(b);
   const groups = [
     ['기한 지남', 'overdue', open.filter(x => x.due && x.due < t)],
     ['오늘', '', open.filter(x => x.due === t)],
@@ -1549,23 +1662,30 @@ window.addEventListener('online', () => { revive(true); saveOut(); pump(); });
 
 $('#quickAdd').addEventListener('submit', e => {
   e.preventDefault();
-  const title = $('#qTitle').value.trim(); if (!title) return;
+  const q = qRead(), title = q.title; if (!title) { if ($('#qTitle').value.trim()) toast('할 일 내용을 써 주세요'); return; }
   // 팀 전체 → 팀 공유 목록(선택한 담당자) / 내 할 일 → 나만 보는 개인 목록
   const listId = S.space === 'team' ? '' : S.dest;
   if (S.space === 'mine' && !listId) return;
-  const assignees = S.space === 'team' ? S.pick.slice() : [];
+  const assignees = S.space === 'team' ? S.pick.concat(q.who.filter(w => S.pick.indexOf(w) < 0)) : [];
   if (S.space === 'team' && !assignees.length) { toast('담당자를 한 명 이상 선택하세요'); return; }
-  const due = $('#qDue').value, rep = $('#qRep').value, client = $('#qClient').value.trim();
+  const due = $('#qDue').value || q.due, rep = $('#qRep').value, client = $('#qClient').value.trim();
   if (rep && !due) { toast('반복 할 일은 마감일을 넣어 주세요 — 마감일의 날짜(매월)·요일(매주)로 반복합니다'); return; }
   const dd = due ? new Date(due + 'T00:00:00') : null;
   /* PC 와 같은 모양(2026-12-07 대표님 '모바일에서도 할일추가 기능 똑같이 — 거래처 지정') — 제목 '거래처 · 내용', 반복은 메모 ⟨반복: …⟩ */
   const t = { title: (client ? client + ' · ' : '') + title, assignees, due,
-    notes: rep === '월' ? '⟨반복: 매월 ' + dd.getDate() + '⟩' : rep === '주' ? '⟨반복: 매주 ' + '일월화수목금토'[dd.getDay()] + '⟩' : '' };
-  $('#qTitle').value = ''; $('#qDue').value = ''; $('#qRep').value = ''; $('#qClient').value = ''; S.pick = []; renderPick(); qDueMark();
+    notes: tkWrite({ flag: $('#qFlag').value || q.flag, subs: subsGet($('#qSubs')), rep: rep === '월' ? '⟨반복: 매월 ' + dd.getDate() + '⟩' : rep === '주' ? '⟨반복: 매주 ' + '일월화수목금토'[dd.getDay()] + '⟩' : $('#qDue').value ? '' : q.rep }) };
+  $('#qTitle').value = ''; $('#qDue').value = ''; $('#qRep').value = ''; $('#qClient').value = ''; $('#qFlag').value = ''; subsSet($('#qSubs'), []); S.pick = []; renderPick(); qDueMark(); qHint();
   enqueue('addTask', [t, listId], '할 일 추가: ' + t.title);
   toast(listId ? '나만 보는 할 일로 추가했습니다' : assignees.length + '명에게 업무를 지시했습니다');
   $('#addDlg').close();
 });
+/* 제목에 쓴 @내일·!높음·@이름 알아듣기(2026-12-20) — 아래 칸에서 고른 값이 먼저 */
+const qRead = () => tkQuick($('#qTitle').value, todayStr(), S.space === 'team' ? MEMBERS.map(m => [m, [m, nmT(m), m.split(' ')[0]].map(v => v.replace(/\s/g, ''))]) : []);
+function qHint(){
+  const q = qRead(), got = [q.flag && '깃발 ' + q.flag, q.due && '마감 ' + md(q.due), q.rep && q.rep.replace(/^⟨반복: |⟩$/g, '')].concat(q.who.map(nmT)).filter(Boolean);
+  $('#qHint').textContent = got.length ? '알아들은 것: ' + got.join(' · ') : '@내일 · @금요일 · @12/30 · !높음 을 함께 쓸 수 있습니다';
+}
+$('#qTitle').addEventListener('input', qHint);
 const qDay = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const qDueMark = () => $$('#qDueChips [data-qdue]').forEach(b => b.setAttribute('aria-pressed', $('#qDue').value === qDay(+b.dataset.qdue)));
 $('#qDueChips').addEventListener('click', e => { const b = e.target.closest('[data-qdue]'); if (!b) return; const v = qDay(+b.dataset.qdue); $('#qDue').value = $('#qDue').value === v ? '' : v; qDueMark(); });
@@ -1589,14 +1709,30 @@ $('#taskList').addEventListener('click', e => {
       toast('검토를 요청했습니다 — 지시한 사람이 확인하면 완료됩니다');
       return;
     }
-    tg.closest('.task').classList.add('leaving');
+    tg.closest('.task').classList.add('leaving', done ? 'struck' : 'back');
     toast(done ? '완료했습니다' : '다시 진행 중으로 옮겼습니다');
     enqueue('setTaskDone', [x.id, done, x.listId], (done ? '완료: ' : '완료 취소: ') + x.title, true);
-    setTimeout(redrawTasks, 260);
+    setTimeout(redrawTasks, done ? 600 : 260); /* 줄이 그어지는 것을 보이고 사라짐 */
     return;
   }
+  const sb = e.target.closest('[data-subs]');
+  if (sb) { subOpen[sb.dataset.subs] = !subOpen[sb.dataset.subs]; renderTasks(); return; }
   const ed = e.target.closest('[data-edit]');
   if (ed) openTask(ed.dataset.edit);
+});
+$('#taskList').addEventListener('change', e => { /* 하위 할 일 체크 → 메모의 그 줄만 바꿔 저장 */
+  const c = e.target.closest('[data-sub]'), x = c && S.tasks.find(t => t.id === c.dataset.sub); if (!x) return;
+  if (isTmp(x.id)) { c.checked = !c.checked; toast('아직 저장되지 않은 항목입니다. 저장이 끝난 뒤 다시 눌러 주세요'); return; }
+  const tk = tkRead(x.notes), now = { title: x.title, assignee: x.team ? x.assignee || '' : '', due: x.due || '' };
+  tk.subs[+c.dataset.i].ok = c.checked;
+  enqueue('updateTask', [x.id, Object.assign({}, now, { notes: tkWrite(tk), seen: Object.assign({}, now, { notes: x.notes || '' }) }), x.listId], '하위 할 일: ' + x.title);
+});
+$$('[data-subadd]').forEach(b => {
+  const box = $('#' + b.dataset.subadd), inp = b.previousElementSibling;
+  const add = () => { if (!inp.value.trim()) return; box.insertAdjacentHTML('beforeend', subRow({ t: inp.value.trim(), ok: false })); inp.value = ''; inp.focus(); };
+  b.addEventListener('click', add);
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); add(); } });
+  box.addEventListener('click', e => { const d = e.target.closest('[data-subdel]'); if (d) d.parentNode.remove(); });
 });
 $('#taskList').addEventListener('keydown', e => {
   const ed = e.target.closest('[data-edit]');
@@ -1653,7 +1789,8 @@ function openTask(id){
   editingTask = x;
   if (S.newIds.indexOf(id) >= 0) { S.newIds = S.newIds.filter(i => i !== id); renderTasks(); }
   const boss = CAN_MANAGE || x.requester === S.me; // 지시자·대표만 담당자 변경·삭제
-  $('#tTitle').value = x.title; fillWho($('#tWho'), x.assignee); $('#tWho').closest('.field').hidden = !x.team; $('#tDue').value = x.due; $('#tNotes').value = x.notes;
+  $('#tTitle').value = x.title; fillWho($('#tWho'), x.assignee); $('#tWho').closest('.field').hidden = !x.team; $('#tDue').value = x.due;
+  const tk = tkRead(x.notes); $('#tFlag').value = tk.flag; subsSet($('#tSubs'), tk.subs); $('#tNotes').value = tk.text;
   $('#tWho').disabled = !boss;
   $('#tDel').hidden = x.team && !boss;
   $('#tFrom').hidden = !(x.team && x.requester);
@@ -1664,7 +1801,8 @@ function openTask(id){
 }
 $('#taskForm').addEventListener('submit', e => {
   e.preventDefault();
-  const t = { title: $('#tTitle').value.trim(), assignee: editingTask.team ? $('#tWho').value : '', due: $('#tDue').value, notes: $('#tNotes').value,
+  const old = tkRead(editingTask.notes), tk = { flag: $('#tFlag').value, rep: old.rep, subs: subsGet($('#tSubs')), text: $('#tNotes').value.trim() };
+  const t = { title: $('#tTitle').value.trim(), assignee: editingTask.team ? $('#tWho').value : '', due: $('#tDue').value, notes: tkWrite(tk) === tkWrite(old) ? editingTask.notes : tkWrite(tk), /* 안 고쳤으면 원래 글자 그대로 */
     seen: { title: editingTask.title, assignee: editingTask.assignee || '', due: editingTask.due || '', notes: editingTask.notes || '' } }; // 연 때 내용 — 그사이 남이 고쳤으면 서버가 막음
   if (!t.title) return;
   $('#taskDlg').close();
