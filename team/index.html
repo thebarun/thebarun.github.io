@@ -1028,6 +1028,7 @@ const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.get
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const WD = ['일','월','화','수','목','금','토'];
 const todayStr = () => ymd(new Date());
+const evDay = e => { const k = ymd(new Date(e.start)), t = todayStr(); return e.allDay && k < t && evDays(e).includes(t) ? t : k; }; /* 이미 시작한 며칠짜리 종일 일정은 끝날 때까지 오늘로 */
 const dayDiff = s => { const [y,m,d] = s.split('-').map(Number); const a = new Date(y, m-1, d); const t = new Date(); t.setHours(0,0,0,0); return Math.round((a - t) / 86400000); };
 const md = s => { const [y,m,d] = s.split('-').map(Number); return m + '/' + d + '(' + WD[new Date(y,m-1,d).getDay()] + ')'; };
 function dueLabel(s){
@@ -1274,10 +1275,10 @@ const QUICK = {
 function renderGo(){
   const m = $('#sMemo'), e = $('#sEv'); if (!m || !e) return;
   m.textContent = S.notes.length + S.mymemos.length;
-  const near = S.events.filter(x => { const n = dayDiff(ymd(new Date(x.start))); return n >= 0 && n < 14; }).sort((a, b) => a.start - b.start);
+  const near = S.events.filter(x => { const n = dayDiff(evDay(x)); return n >= 0 && n < 14; }).sort((a, b) => a.start - b.start);
   e.textContent = near.length ? near.length + '건' : '';
   $('#homeEvents').innerHTML = near.length ? near.slice(0, 3).map(x => {
-    const d = new Date(x.start), k = ymd(d), n = dayDiff(k);
+    const d = new Date(x.start), k = evDay(x), n = dayDiff(k);
     return '<li><button type="button" class="home-row" data-view="cal"><span class="when' + (n === 0 ? ' now' : '') + '">' + (n === 0 ? '오늘' : n === 1 ? '내일' : md(k)) + '</span><span class="t"><b>' + esc(x.title) + '</b><small>' +
       (x.allDay ? '종일' : pad(d.getHours()) + ':' + pad(d.getMinutes())) + (x.mine ? ' · 내 캘린더' : x.location ? ' · ' + esc(x.location) : '') + '</small></span>' + icon('chev') + '</button></li>';
   }).join('') : '<li><p class="home-empty">오늘부터 14일 동안 일정이 없습니다.</p></li>';
@@ -1445,10 +1446,10 @@ function renderEvents(){
   renderGo();
   renderCal();
   const box = $('#eventList');
-  const near = S.events.filter(e => { const n = dayDiff(ymd(new Date(e.start))); return n >= 0 && n < 14; }); // 서버는 넓게(지난 3개월~13개월) 돌려줌 — 여기는 오늘부터 14일(2026-10-28, 11-06 캘린더 탭으로 옮김)
+  const near = S.events.filter(e => { const n = dayDiff(evDay(e)); return n >= 0 && n < 14; }); // 서버는 넓게(지난 3개월~13개월) 돌려줌 — 여기는 오늘부터 14일(2026-10-28, 11-06 캘린더 탭으로 옮김)
   if (!near.length) { box.innerHTML = '<div class="empty">오늘부터 14일 동안 일정이 없습니다.</div>'; return; }
   const days = {};
-  near.forEach(e => { const k = ymd(new Date(e.start)); (days[k] = days[k] || []).push(e); });
+  near.forEach(e => { const k = evDay(e); (days[k] = days[k] || []).push(e); });
   box.innerHTML = Object.keys(days).sort().map(k => {
     const n = dayDiff(k);
     const rel = n === 0 ? '<span class="t">오늘</span> ' : n === 1 ? '<span class="t">내일</span> ' : '';
